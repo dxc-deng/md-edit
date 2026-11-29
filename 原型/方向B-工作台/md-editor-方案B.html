@@ -1,0 +1,442 @@
+<!doctype html>
+<html lang="zh-CN" data-zcode-design>
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>md-editor 方案B · 工作台 — 现代软性 SaaS</title>
+<style>
+  /* ============ tokens ============ */
+  :root {
+    --bg: #f4f5f7;
+    --surface: #ffffff;
+    --surface-2: #eef0f3;
+    --fg: #1d2129;
+    --muted: #5e6570;
+    --border: #e2e5ea;
+    --accent: #2f6feb;
+    --accent-fg: #ffffff;
+    --success: #17a34a;
+    --font-ui: -apple-system, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
+    --font-mono: 'Cascadia Code', Consolas, 'Courier New', monospace;
+    --radius: 10px;
+    --radius-s: 7px;
+    --shadow: 0 1px 2px rgba(16, 24, 40, 0.05), 0 4px 16px rgba(16, 24, 40, 0.06);
+  }
+  body.dark {
+    --bg: #17191d;
+    --surface: #1f2227;
+    --surface-2: #262a31;
+    --fg: #e7e9ee;
+    --muted: #9aa1ab;
+    --border: rgba(255, 255, 255, 0.08);
+    --accent: #5c93f7;
+    --accent-fg: #0d1117;
+    --success: #4ade80;
+    --shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 4px 16px rgba(0, 0, 0, 0.35);
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body { font-family: var(--font-ui); color: var(--fg); background: var(--bg); font-size: 15px; line-height: 1.6; }
+  button { font-family: inherit; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+  /* ============ 说明头 ============ */
+  .brief {
+    border-bottom: 1px solid var(--border);
+    padding: 14px 28px 12px;
+    display: flex; align-items: baseline; gap: 28px; flex-wrap: wrap;
+  }
+  .brief h1 { font-size: 20px; font-weight: 650; letter-spacing: -0.01em; margin: 0; white-space: nowrap; }
+  .brief h1 small {
+    font-size: 12px; font-weight: 400; color: var(--muted);
+    letter-spacing: 0.08em; margin-left: 10px;
+  }
+  .brief p { margin: 0; font-size: 14px; color: var(--muted); line-height: 1.6; flex: 1; min-width: 300px; }
+  .brief p strong { color: var(--fg); font-weight: 550; }
+  .theme-toggle {
+    appearance: none; border: 1px solid var(--border); background: var(--surface);
+    color: var(--fg); border-radius: var(--radius-s); width: 34px; height: 30px;
+    display: inline-flex; align-items: center; justify-content: center; cursor: pointer;
+  }
+  .theme-toggle svg { width: 16px; height: 16px; }
+  body.dark .icon-sun { display: block; }
+  body.dark .icon-moon { display: none; }
+  .icon-sun { display: none; }
+
+  /* ============ 应用框架 ============ */
+  .app { height: calc(100vh - 74px); display: flex; flex-direction: column; }
+
+  /* ---- 顶栏 ---- */
+  .topbar {
+    height: 52px; flex: none;
+    display: flex; align-items: center; gap: 10px;
+    padding: 0 24px;
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+  }
+  .brand-mark {
+    width: 28px; height: 28px; flex: none;
+    border-radius: 8px;
+    background: var(--fg);
+    color: var(--surface);
+    display: inline-flex; align-items: center; justify-content: center;
+    font-weight: 650; font-size: 14px;
+  }
+  .brand-name { font-weight: 650; font-size: 14.5px; letter-spacing: 0.01em; margin-right: 8px; }
+  .cmdbar { position: relative; flex: 1; max-width: 460px; }
+  .cmd-btn {
+    appearance: none; width: 100%;
+    display: flex; align-items: center; gap: 10px;
+    border: 1px solid var(--border); background: var(--surface-2);
+    color: var(--muted); border-radius: var(--radius-s);
+    font-size: 13px; line-height: 1.5; padding: 6px 12px; cursor: pointer; text-align: left;
+  }
+  .cmd-btn:hover { border-color: var(--muted); }
+  .cmd-btn svg { width: 15px; height: 15px; flex: none; }
+  .cmd-btn .grow { flex: 1; }
+  .cmd-btn kbd {
+    font-family: var(--font-mono); font-size: 12px;
+    border: 1px solid var(--border); border-bottom-width: 2px;
+    border-radius: 4px; padding: 1px 6px; background: var(--surface);
+  }
+  .cmd-pop {
+    position: absolute; top: calc(100% + 8px); left: 0; right: 0;
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: var(--radius); box-shadow: var(--shadow);
+    padding: 6px; display: none; z-index: 30;
+  }
+  .cmdbar.open .cmd-pop { display: block; }
+  .cmd-item {
+    appearance: none; border: none; background: transparent; width: 100%;
+    display: flex; align-items: center; gap: 10px;
+    padding: 8px 10px; border-radius: var(--radius-s);
+    font-size: 13.5px; line-height: 1.5; color: var(--fg); cursor: pointer; text-align: left;
+  }
+  .cmd-item:hover, .cmd-item.active { background: var(--surface-2); }
+  .cmd-item svg { width: 15px; height: 15px; color: var(--muted); flex: none; }
+  .cmd-item kbd {
+    margin-left: auto; font-family: var(--font-mono); font-size: 12px;
+    color: var(--muted); border: 1px solid var(--border); border-radius: 4px; padding: 1px 6px;
+  }
+  .actions { display: flex; align-items: center; gap: 2px; margin-left: auto; }
+  .icon-btn {
+    appearance: none; border: none; background: transparent; color: var(--muted);
+    width: 34px; height: 32px; border-radius: var(--radius-s);
+    display: inline-flex; align-items: center; justify-content: center; cursor: pointer;
+  }
+  .icon-btn:hover { background: var(--surface-2); color: var(--fg); }
+  .icon-btn svg { width: 17px; height: 17px; }
+  .v-sep { width: 1px; height: 20px; background: var(--border); margin: 0 6px; }
+  .segmented {
+    display: flex; background: var(--surface-2); border: 1px solid var(--border);
+    border-radius: var(--radius-s); padding: 2px;
+  }
+  .segmented button {
+    appearance: none; border: none; background: transparent; color: var(--muted);
+    font-size: 12.5px; font-weight: 550; letter-spacing: 0.02em; line-height: 1.5;
+    padding: 4px 12px; border-radius: 5px; cursor: pointer;
+    display: inline-flex; align-items: center; gap: 6px;
+  }
+  .segmented button[aria-pressed="true"] {
+    background: var(--surface); color: var(--fg); box-shadow: var(--shadow);
+  }
+  .segmented button svg { width: 13px; height: 13px; }
+  .primary-btn {
+    appearance: none; border: none; background: var(--accent); color: var(--accent-fg);
+    font-size: 13px; font-weight: 600; letter-spacing: 0.02em; line-height: 1.5;
+    padding: 7px 16px; border-radius: var(--radius-s); cursor: pointer;
+    display: inline-flex; align-items: center; gap: 7px; margin-left: 8px;
+  }
+  .primary-btn svg { width: 15px; height: 15px; }
+  .primary-btn:hover { filter: brightness(0.94); }
+
+  /* ---- 主体 ---- */
+  .body { flex: 1; display: flex; min-height: 0; padding: 10px; gap: 10px; }
+  .sidebar {
+    width: 248px; flex: none;
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: var(--radius); box-shadow: var(--shadow);
+    display: flex; flex-direction: column; overflow: hidden;
+  }
+  .sidebar-head {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 12px 14px 8px;
+  }
+  .sidebar-head h2 {
+    margin: 0; font-size: 11.5px; font-weight: 600; color: var(--muted);
+    letter-spacing: 0.08em;
+  }
+  .sidebar-head button {
+    appearance: none; border: none; background: transparent; color: var(--muted);
+    width: 26px; height: 26px; border-radius: 5px; cursor: pointer;
+    display: inline-flex; align-items: center; justify-content: center;
+  }
+  .sidebar-head button:hover { background: var(--surface-2); color: var(--fg); }
+  .sidebar-head button svg { width: 14px; height: 14px; }
+  .toc { padding: 0 14px 10px; overflow-y: auto; }
+  .toc-item {
+    appearance: none; border: none; background: transparent; width: 100%;
+    text-align: left; font-size: 13px; color: var(--muted);
+    padding: 6px 10px; border-radius: 6px; cursor: pointer;
+    line-height: 1.5; position: relative;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .toc-item:hover { color: var(--fg); background: var(--surface-2); }
+  .toc-item.lvl1 { font-weight: 550; color: var(--fg); }
+  .toc-item.lvl2 { padding-left: 24px; }
+  .toc-item.lvl3 { padding-left: 38px; }
+  .toc-item[aria-current="true"] { background: var(--surface-2); color: var(--fg); font-weight: 550; }
+  .toc-item[aria-current="true"]::after {
+    content: ''; position: absolute; left: 8px; top: 42%;
+    width: 5px; height: 5px; border-radius: 50%; background: var(--accent);
+  }
+
+  .editor-pane {
+    flex: 1; min-width: 0;
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: var(--radius); box-shadow: var(--shadow);
+    overflow: hidden; display: flex; flex-direction: column;
+  }
+  .doc-scroll { flex: 1; overflow-y: auto; }
+  .page { max-width: 760px; margin: 0 auto; padding: 44px 52px 80px; }
+  .doc-name {
+    font-size: 12.5px; color: var(--muted); letter-spacing: 0.02em;
+    padding: 10px 52px 0;
+  }
+  .doc-name .doc-title {
+    color: var(--fg); font-weight: 550;
+    border-bottom: 1px solid var(--border);
+    display: block; padding: 6px 52px 10px 0; margin: 0 0 4px;
+  }
+  .page h1 { font-size: 28px; font-weight: 650; letter-spacing: -0.015em; line-height: 1.3; margin: 0 0 18px; }
+  .page h2 { font-size: 20px; font-weight: 650; letter-spacing: -0.01em; line-height: 1.4; margin: 36px 0 12px; }
+  .page p { font-size: 15.5px; line-height: 1.75; margin: 0 0 13px; max-width: 65ch; }
+  .reveal-mark {
+    font-family: var(--font-mono); font-size: 0.7em; color: var(--muted);
+    margin-right: 6px; user-select: none;
+  }
+  .task { list-style: none; padding: 0; margin: 0 0 14px; }
+  .task li { display: flex; align-items: flex-start; gap: 10px; font-size: 15px; line-height: 1.7; padding: 3px 0; }
+  .box {
+    width: 16px; height: 16px; border: 1.5px solid var(--muted); border-radius: 4px;
+    flex: none; margin-top: 5px; display: inline-flex; align-items: center; justify-content: center;
+  }
+  .box.on { background: var(--accent); border-color: var(--accent); }
+  .box.on svg { width: 11px; height: 11px; color: var(--accent-fg); }
+  .task li.done { color: var(--muted); text-decoration: line-through; text-decoration-color: var(--border); }
+  blockquote {
+    margin: 16px 0; padding: 10px 16px;
+    background: var(--surface-2); border-radius: var(--radius-s);
+    color: var(--muted); font-size: 15px; line-height: 1.7;
+  }
+  table { border-collapse: separate; border-spacing: 0; font-size: 14px; margin: 14px 0 18px; width: 100%; max-width: 580px; border: 1px solid var(--border); border-radius: var(--radius-s); overflow: hidden; }
+  th, td { text-align: left; padding: 8px 14px; border-bottom: 1px solid var(--border); }
+  tr:last-child td { border-bottom: none; }
+  th { background: var(--surface-2); font-weight: 550; }
+  td.num { font-family: var(--font-mono); font-size: 12.5px; }
+  .code {
+    font-family: var(--font-mono); font-size: 14px; line-height: 1.7;
+    background: var(--surface-2); border: 1px solid var(--border);
+    border-radius: var(--radius-s); padding: 14px 18px; margin: 14px 0 18px;
+    overflow-x: auto;
+  }
+  .code .cm { color: var(--muted); }
+  /* 源码模式 */
+  .raw { display: none; font-family: var(--font-mono); font-size: 14px; line-height: 1.8; color: var(--fg); white-space: pre-wrap; }
+  .editor-pane.source .raw { display: block; }
+  .editor-pane.source .rendered { display: none; }
+
+  /* ---- 窄屏兜底（桌面优先，移动端保证不破版） ---- */
+  @media (max-width: 760px) {
+    .app { height: auto; min-height: calc(100vh - 74px); }
+    .topbar { flex-wrap: wrap; height: auto; padding: 10px 16px; row-gap: 8px; }
+    .cmdbar { order: 10; flex-basis: 100%; max-width: none; }
+    .actions { margin-left: 0; }
+    .sidebar { display: none; }
+    .body { padding: 10px; }
+    .statusbar { flex-wrap: wrap; }
+    .statusbar .grow { display: none; }
+    .page { padding: 30px 20px 64px; }
+    .doc-name { padding: 10px 20px 0; }
+    .doc-name .doc-title { padding-right: 0; }
+  }
+
+  /* ---- 状态栏 ---- */
+  .statusbar {
+    flex: none; display: flex; align-items: center; gap: 8px;
+    padding: 8px 16px;
+    font-size: 12px; color: var(--muted); letter-spacing: 0.02em;
+  }
+  .chip {
+    display: inline-flex; align-items: center; gap: 6px;
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 999px; padding: 3px 11px;
+  }
+  .chip svg { width: 12px; height: 12px; }
+  .chip .ok { color: var(--success); }
+  .chip.mono { font-family: var(--font-mono); font-size: 12px; }
+  .statusbar .grow { flex: 1; }
+</style>
+</head>
+<body>
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <defs>
+      <g id="i-search"><circle cx="11" cy="11" r="7" /><path d="M21 21l-4.3-4.3" /></g>
+      <g id="i-new"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8l-5-5Z" /><path d="M14 3v5h5" /><path d="M12 12v5" /><path d="M9.5 14.5h5" /></g>
+      <g id="i-open"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Z" /></g>
+      <g id="i-save"><path d="M5 3h11l3 3v13a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z" /><path d="M8 3v5h7V3" /><path d="M7 21v-8h10v8" /></g>
+      <g id="i-code"><path d="M8 9l-4 3 4 3" /><path d="M16 9l4 3-4 3" /><path d="M13 6l-2 12" /></g>
+      <g id="i-pen"><path d="M4 20l1-4L16.5 4.5a2.1 2.1 0 0 1 3 3L8 19l-4 1Z" /></g>
+      <g id="i-moon"><path d="M20.4 13.2A8.5 8.5 0 1 1 10.8 3.6a7 7 0 0 0 9.6 9.6Z" /></g>
+      <g id="i-sun"><circle cx="12" cy="12" r="4" /><path d="M12 2v2" /><path d="M12 20v2" /><path d="M4.9 4.9l1.4 1.4" /><path d="M17.7 17.7l1.4 1.4" /><path d="M2 12h2" /><path d="M20 12h2" /><path d="M4.9 19.1l1.4-1.4" /><path d="M17.7 6.3l1.4-1.4" /></g>
+      <g id="i-export"><path d="M12 3v11" /><path d="M8 10l4 4 4-4" /><path d="M4 20h16" /></g>
+      <g id="i-check"><path d="M4 12.5l5 5L20 6.5" /></g>
+      <g id="i-chev"><path d="M6 9l6 6 6-6" /></g>
+    </defs>
+  </svg>
+
+  <div class="brief">
+    <h1>方案 B · 工作台<small>WORKSPACE / SOFT</small></h1>
+    <p><strong>面板化现代工作台。</strong>灰底白卡、圆角与轻阴影营造层次；顶栏中央是<strong>命令面板入口（Ctrl+K）</strong>，动作按「文件 / 视图 / 导出」分组；「编辑 | 源码」做成分段开关（可点击预览）。状态栏改为信息胶囊。蓝色主色仅两处——导出主按钮与大纲当前位置。适合把 md-editor 当日常工具、重视功能密度的人。</p>
+    <button class="theme-toggle" id="themeToggle" aria-label="切换明暗主题" title="切换明暗主题">
+      <svg class="icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><use href="#i-moon"/></svg>
+      <svg class="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><use href="#i-sun"/></svg>
+    </button>
+  </div>
+
+  <div class="app">
+    <!-- 顶栏 -->
+    <header class="topbar">
+      <span class="brand-mark" aria-hidden="true">M</span>
+      <span class="brand-name">md-editor</span>
+      <div class="cmdbar" id="cmdbar">
+        <button class="cmd-btn" id="cmdBtn" aria-haspopup="true" aria-expanded="false">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><use href="#i-search"/></svg>
+          <span class="grow">搜索或跳转…（文档、命令、大纲）</span>
+          <kbd>Ctrl K</kbd>
+        </button>
+        <div class="cmd-pop" role="menu" aria-label="命令面板">
+          <button class="cmd-item active" role="menuitem"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><use href="#i-open"/></svg>打开文件…<kbd>Ctrl O</kbd></button>
+          <button class="cmd-item" role="menuitem"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><use href="#i-save"/></svg>保存<kbd>Ctrl S</kbd></button>
+          <button class="cmd-item" role="menuitem"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><use href="#i-code"/></svg>切换源码模式<kbd>Ctrl /</kbd></button>
+          <button class="cmd-item" role="menuitem"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><use href="#i-export"/></svg>导出 HTML / PDF<kbd>Ctrl E</kbd></button>
+        </div>
+      </div>
+      <div class="actions" role="toolbar" aria-label="文档操作">
+        <button class="icon-btn" aria-label="新建文档" title="新建 (Ctrl+Alt+N)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><use href="#i-new"/></svg></button>
+        <button class="icon-btn" aria-label="打开文件" title="打开 (Ctrl+O)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><use href="#i-open"/></svg></button>
+        <button class="icon-btn" aria-label="保存" title="保存 (Ctrl+S)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><use href="#i-save"/></svg></button>
+        <span class="v-sep" aria-hidden="true"></span>
+        <div class="segmented" role="group" aria-label="编辑模式">
+          <button id="modeEdit" aria-pressed="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><use href="#i-pen"/></svg>编辑</button>
+          <button id="modeSrc" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><use href="#i-code"/></svg>源码</button>
+        </div>
+        <span class="v-sep" aria-hidden="true"></span>
+        <button class="primary-btn" title="导出 HTML / 打印为 PDF"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><use href="#i-export"/></svg>导出</button>
+      </div>
+    </header>
+
+    <div class="body">
+      <!-- 大纲面板 -->
+      <aside class="sidebar" aria-label="文档大纲">
+        <div class="sidebar-head">
+          <h2>大纲</h2>
+          <button aria-label="折叠大纲" title="折叠"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><use href="#i-chev"/></svg></button>
+        </div>
+        <nav class="toc">
+          <button class="toc-item lvl1" aria-current="true">md-editor 0.2 迭代计划</button>
+          <button class="toc-item lvl2" aria-current="true">本次范围</button>
+          <button class="toc-item lvl2">关键决策</button>
+          <button class="toc-item lvl2">交付节奏</button>
+          <button class="toc-item lvl3">第一阶段 · 稳定</button>
+          <button class="toc-item lvl3">第二阶段 · 表格</button>
+          <button class="toc-item lvl2">风险备忘</button>
+        </nav>
+      </aside>
+
+      <!-- 编辑面板 -->
+      <main class="editor-pane" id="pane">
+        <div class="doc-name"><span class="doc-title">md-editor 0.2 迭代计划.md · 未保存</span></div>
+        <div class="doc-scroll">
+          <div class="page rendered">
+            <h1>md-editor 0.2 迭代计划</h1>
+            <p>这一版的目标只有一个：把「源码即真相」的渲染层做稳，让长文写作不再出现任何一处错位与丢字。装饰系统已按 CodeMirror 的约束拆分为行内层与块级层，块级替换统一收敛到 StateField。</p>
+            <h2><span class="reveal-mark">##</span>本次范围</h2>
+            <ul class="task">
+              <li class="done"><span class="box on" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><use href="#i-check"/></svg></span>装饰系统拆分：块级替换移入 StateField</li>
+              <li class="done"><span class="box on" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><use href="#i-check"/></svg></span>KaTeX 行内与块级公式渲染</li>
+              <li><span class="box" aria-hidden="true"></span>交互式表格网格编辑</li>
+              <li><span class="box" aria-hidden="true"></span>Tauri 桌面壳，复用同一编辑器核心</li>
+            </ul>
+            <h2>关键决策</h2>
+            <blockquote>源码即真相：markdown 原文永远是唯一数据源，所见即所得只是它的一层「装饰」。保存零损耗，撤销可回溯。</blockquote>
+            <p>围绕这一条，所有渲染均由增量语法树驱动，不引入第二套文档模型。公式、任务列表、图片都以 Widget 呈现，光标移近即回退为原文。</p>
+            <table>
+              <thead><tr><th>能力</th><th>状态</th><th>备注</th></tr></thead>
+              <tbody>
+                <tr><td>行内样式与语法显隐</td><td class="num">已交付</td><td>含多光标</td></tr>
+                <tr><td>KaTeX 公式</td><td class="num">已交付</td><td>组合输入期间冻结装饰</td></tr>
+                <tr><td>表格网格</td><td class="num">规划中</td><td>先做源码态样式化</td></tr>
+              </tbody>
+            </table>
+            <div class="code"><span class="cm">// 装饰重建入口：文档 / 选区 / 视口变化时触发</span>
+function rebuild(view) {
+  if (view.composing) return;      // IME 组合期冻结
+  return buildDecorations(view);
+}</div>
+          </div>
+          <div class="page raw" aria-label="源码视图">## md-editor 0.2 迭代计划
+
+这一版的目标只有一个：把「源码即真相」的渲染层做稳。
+
+- [x] 装饰系统拆分：块级替换移入 StateField
+- [x] KaTeX 行内与块级公式渲染
+- [ ] 交互式表格网格编辑
+- [ ] Tauri 桌面壳，复用同一编辑器核心
+
+> 源码即真相：markdown 原文永远是唯一数据源。</div>
+        </div>
+        <!-- 状态栏（本方案新增） -->
+        <footer class="statusbar">
+          <span class="chip">1,284 字</span>
+          <span class="chip mono">LN 42 · COL 8</span>
+          <span class="grow"></span>
+          <span class="chip"><svg class="ok" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><use href="#i-check"/></svg>已保存 14:32</span>
+          <span class="chip mono">Markdown · GFM</span>
+        </footer>
+      </main>
+    </div>
+  </div>
+
+<script>
+  // 明暗切换
+  document.getElementById('themeToggle').addEventListener('click', function () {
+    document.body.classList.toggle('dark');
+  });
+  // 命令面板开合
+  var bar = document.getElementById('cmdbar');
+  var btn = document.getElementById('cmdBtn');
+  btn.addEventListener('click', function () {
+    var open = bar.classList.toggle('open');
+    btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+  });
+  document.addEventListener('click', function (e) {
+    if (!bar.contains(e.target)) {
+      bar.classList.remove('open');
+      btn.setAttribute('aria-expanded', 'false');
+    }
+  });
+  // 编辑 / 源码 分段切换
+  var pane = document.getElementById('pane');
+  var mEdit = document.getElementById('modeEdit');
+  var mSrc = document.getElementById('modeSrc');
+  function setMode(src) {
+    pane.classList.toggle('source', src);
+    mEdit.setAttribute('aria-pressed', src ? 'false' : 'true');
+    mSrc.setAttribute('aria-pressed', src ? 'true' : 'false');
+  }
+  mEdit.addEventListener('click', function () { setMode(false); });
+  mSrc.addEventListener('click', function () { setMode(true); });
+</script>
+</body>
+</html>

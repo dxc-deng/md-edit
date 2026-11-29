@@ -1,0 +1,164 @@
+import { Decoration } from '@codemirror/view'
+import { BulletWidget, CheckboxWidget } from './widgets'
+import { HRWidget } from './widgets'
+import type { DecorationsBuilder } from './builder'
+import type { SyntaxNodeRef } from '@lezer/common'
+
+const ATX_RE = /^ATXHeading([1-6])$/
+
+/**
+ * Block-level decorations (plugin side): heading typography, quote bars,
+ * list markers, task checkboxes, code block styling, tables. Line classes
+ * come from the syntax tree, so nested constructs (e.g. lists inside
+ * quotes) stay correct without any hand-written parsing.
+ *
+ * Decorations that must span whole lines as *block* replacements (horizontal
+ * rules, setext underlines, math blocks) live in buildBlockReplacements()
+ * and are provided through a StateField instead — CodeMirror forbids block
+ * replace decorations from view plugins.
+ */
+export function buildBlockDecorations(b: DecorationsBuilder): void {
+  b.tree.iterate({
+    from: b.from,
+    to: b.to,
+    enter(node) {
+      const atx = ATX_RE.exec(node.name)
+      if (atx) {
+        b.lineRange(node.from, node.to, `md-h${atx[1]}`)
+        return
+      }
+      switch (node.name) {
+        case 'Blockquote':
+          b.lineRange(node.from, node.to, 'md-quote')
+          return
+        case 'QuoteMark': {
+          const line = b.doc.lineAt(node.from)
+          if (!b.lineTouched(line)) {
+            b.replace(node.from, node.to, {})
+          } else {
+            b.mark(node.from, node.to, 'md-mark-dim')
+          }
+          return
+        }
+        case 'HeaderMark': {
+          const parent = node.node.parent
+          if (!parent || !ATX_RE.test(parent.name)) return
+          const line = b.doc.lineAt(node.from)
+          // `# …` — hide the hashes (plus one space) while the caret is elsewhere.
+          if (!b.lineTouched(line)) {
+            b.replace(node.from, b.swallowSpace(node.to), {})
+          } else {
+            b.mark(node.from, node.to, 'md-mark-dim')
+          }
+          return
+        }
+        case 'ListMark':
+          handleListMark(b, node)
+          return
+        case 'TaskMarker':
+          handleTaskMarker(b, node)
+          return
+        case 'FencedCode':
+        case 'CodeBlock':
+          b.lineRange(node.from, node.to, 'md-code')
+          return
+        case 'CodeMark': {
+          // Dim the visible fences of code blocks (inline code is handled
+          // by the inline layer).
+          const parent = node.node.parent?.name
+          if (parent === 'FencedCode' || parent === 'CodeBlock') {
+            b.mark(node.from, node.to, 'md-mark-dim')
+          }
+          return
+        }
+        case 'CodeInfo':
+          b.mark(node.from, node.to, 'md-mark-dim')
+          return
+        case 'Table':
+          b.lineRange(node.from, node.to, 'md-table')
+          return
+      }
+    },
+  })
+}
+
+/**
+ * Block replacements (StateField side). CodeMirror only allows block-level
+ * replace decorations from a StateField, never from a view plugin.
+ */
+export function buildBlockReplacements(b: DecorationsBuilder): void {
+  b.tree.iterate({
+    from: b.from,
+    to: b.to,
+    enter(node) {
+      switch (node.name) {
+        case 'HorizontalRule':
+          handleHorizontalRule(b, node)
+          return
+        case 'HeaderMark': {
+          const parent = node.node.parent
+          if (parent && parent.name.startsWith('SetextHeading')) {
+            handleSetextUnderline(b, node, parent)
+          }
+          return
+        }
+      }
+    },
+  })
+}
+
+function handleSetextUnderline(
+  b: DecorationsBuilder,
+  node: SyntaxNodeRef,
+  parent: import('@lezer/common').SyntaxNode,
+): void {
+  const line = b.doc.lineAt(node.from)
+  // Style the text lines above the underline as the heading.
+  const first = b.doc.lineAt(parent.from).number
+  for (let n = first; n < line.number; n++) {
+    b.line(n, parent.name.endsWith('1') ? 'md-h1' : 'md-h2')
+  }
+  if (!b.lineTouched(line)) {
+    b.replace(line.from, line.to, { block: true })
+  } else {
+    b.mark(node.from, node.to, 'md-mark-dim')
+  }
+}
+
+function handleListMark(b: DecorationsBuilder, node: SyntaxNodeRef): void {
+  const item = node.node.parent
+  const list = item?.parent
+  const line = b.doc.lineAt(node.from)
+  if (list && list.name === 'BulletList') {
+    if (!b.lineTouched(line)) {
+      b.replace(node.from, b.swallowSpace(node.to), { widget: new BulletWidget() })
+    } else {
+      b.mark(node.from, node.to, 'md-mark-dim')
+    }
+  } else {
+    // Ordered markers stay visible (they carry meaning), just muted.
+    b.mark(node.from, node.to, 'md-list-number')
+  }
+}
+
+function handleTaskMarker(b: DecorationsBuilder, node: SyntaxNodeRef): void {
+  const text = b.doc.sliceString(node.from, node.to)
+  const checked = text !== '[ ]'
+  const line = b.doc.lineAt(node.from)
+  // Reveal the raw `[ ]` whenever the caret is on the line so it stays
+  // typeable; otherwise replace it with a clickable checkbox.
+  if (!b.lineTouched(line) && (text === '[ ]' || text === '[x]' || text === '[X]')) {
+    b.replace(node.from, b.swallowSpace(node.to), {
+      widget: new CheckboxWidget(b.pluginView, node.from, node.to, checked),
+    })
+  }
+}
+
+function handleHorizontalRule(b: DecorationsBuilder, node: SyntaxNodeRef): void {
+  const line = b.doc.lineAt(node.from)
+  if (!b.lineTouched(line)) {
+    b.replace(line.from, line.to, { widget: new HRWidget(line.from), block: true })
+  } else {
+    b.mark(node.from, node.to, 'md-mark-dim')
+  }
+}

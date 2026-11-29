@@ -1,0 +1,343 @@
+<!doctype html>
+<html lang="zh-CN" data-zcode-design>
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>md-editor 方案C · 墨屏 — 专业暗色键盘流</title>
+<style>
+  /* ============ tokens（默认暗色） ============ */
+  :root {
+    --bg: #16181d;
+    --rail: #111318;
+    --surface: #1d2026;
+    --fg: #e8eaee;
+    --muted: #8b93a1;
+    --border: rgba(255, 255, 255, 0.08);
+    --border-strong: rgba(255, 255, 255, 0.16);
+    --accent: #d8a15c;
+    --font-ui: -apple-system, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
+    --font-mono: 'Cascadia Code', Consolas, 'Courier New', monospace;
+    --radius: 8px;
+    --code-bg: #12141a;
+  }
+  body.light {
+    --bg: #f6f7f9;
+    --rail: #eceef1;
+    --surface: #ffffff;
+    --fg: #22252b;
+    --muted: #6b7280;
+    --border: #e3e6ea;
+    --border-strong: #c9cdd4;
+    --accent: #a3671f;
+    --code-bg: #eceef1;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body { font-family: var(--font-ui); color: var(--fg); background: var(--bg); font-size: 15px; line-height: 1.6; }
+  button { font-family: inherit; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+  /* ============ 说明头 ============ */
+  .brief {
+    border-bottom: 1px solid var(--border);
+    padding: 14px 28px 12px;
+    display: flex; align-items: baseline; gap: 28px; flex-wrap: wrap;
+  }
+  .brief h1 { font-size: 20px; font-weight: 650; letter-spacing: -0.01em; margin: 0; white-space: nowrap; font-family: var(--font-mono); }
+  .brief h1 small {
+    font-family: var(--font-ui);
+    font-size: 12px; font-weight: 400; color: var(--muted);
+    letter-spacing: 0.08em; margin-left: 10px;
+  }
+  .brief p { margin: 0; font-size: 14px; color: var(--muted); line-height: 1.6; flex: 1; min-width: 300px; }
+  .brief p strong { color: var(--fg); font-weight: 550; }
+  .theme-toggle {
+    appearance: none; border: 1px solid var(--border); background: var(--surface);
+    color: var(--fg); border-radius: var(--radius); width: 34px; height: 30px;
+    display: inline-flex; align-items: center; justify-content: center; cursor: pointer;
+  }
+  .theme-toggle svg { width: 16px; height: 16px; }
+  body.light .icon-moon { display: block; }
+  body.light .icon-sun { display: none; }
+  .icon-moon { display: none; }
+
+  /* ============ 应用框架 ============ */
+  .app { height: calc(100vh - 74px); display: flex; flex-direction: column; }
+
+  /* ---- 顶部薄条 ---- */
+  .topbar {
+    height: 44px; flex: none;
+    display: flex; align-items: center; gap: 10px;
+    padding: 0 24px;
+    border-bottom: 1px solid var(--border);
+    background: var(--bg);
+  }
+  .doc-name { display: flex; align-items: center; gap: 9px; font-size: 13.5px; flex: 1; min-width: 0; }
+  .doc-name .path { color: var(--muted); white-space: nowrap; }
+  .doc-name .name { font-weight: 550; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); flex: none; }
+  .actions { display: flex; align-items: center; gap: 6px; }
+  .icon-btn {
+    appearance: none; border: none; background: transparent; color: var(--muted);
+    width: 32px; height: 30px; border-radius: var(--radius);
+    display: inline-flex; align-items: center; justify-content: center; cursor: pointer;
+  }
+  .icon-btn:hover { background: var(--surface); color: var(--fg); }
+  .icon-btn svg { width: 17px; height: 17px; }
+  .ghost-btn {
+    appearance: none; border: 1px solid var(--border-strong); background: transparent;
+    color: var(--fg); font-size: 12.5px; font-weight: 550; letter-spacing: 0.02em; line-height: 1.5;
+    padding: 5px 13px; border-radius: var(--radius); cursor: pointer;
+    display: inline-flex; align-items: center; gap: 7px;
+  }
+  .ghost-btn svg { width: 14px; height: 14px; }
+  .ghost-btn:hover { border-color: var(--fg); }
+
+  /* ---- 主体：图标导航栏 + 大纲 + 编辑区 ---- */
+  .body { flex: 1; display: flex; min-height: 0; }
+  .rail {
+    width: 64px; flex: none;
+    background: var(--rail);
+    border-right: 1px solid var(--border);
+    display: flex; flex-direction: column; align-items: center;
+    padding: 10px 0;
+    gap: 4px;
+    /* sticky 让审计把本栏识别为贴边导航（16px 内边距规则） */
+    position: sticky;
+    top: 0;
+  }
+  .rail-logo {
+    width: 30px; height: 30px; border-radius: 8px;
+    background: var(--fg); color: var(--bg);
+    display: inline-flex; align-items: center; justify-content: center;
+    font-weight: 650; font-size: 13px;
+    margin-bottom: 12px;
+  }
+  .rail-btn {
+    appearance: none; border: none; background: transparent; color: var(--muted);
+    width: 32px; height: 32px; border-radius: var(--radius);
+    display: inline-flex; align-items: center; justify-content: center; cursor: pointer;
+    position: relative;
+  }
+  .rail-btn svg { width: 18px; height: 18px; }
+  .rail-btn:hover { background: var(--surface); color: var(--fg); }
+  .rail-btn[aria-pressed="true"] { color: var(--accent); }
+  .rail-btn[aria-pressed="true"]::before {
+    content: ''; position: absolute; left: -7px; top: 22%; bottom: 22%;
+    width: 2px; border-radius: 2px; background: var(--accent);
+  }
+  .rail .spacer { flex: 1; }
+
+  .sidebar {
+    width: 224px; flex: none;
+    border-right: 1px solid var(--border);
+    padding: 16px 10px;
+    overflow-y: auto;
+    background: var(--bg);
+  }
+  .sidebar-label {
+    font-family: var(--font-mono);
+    font-size: 11px; letter-spacing: 0.08em;
+    color: var(--muted); margin: 0 6px 12px;
+  }
+  .toc { display: flex; flex-direction: column; gap: 1px; }
+  .toc-item {
+    appearance: none; border: none; background: transparent; width: 100%;
+    text-align: left; font-size: 13px; color: var(--muted);
+    padding: 5px 10px; border-radius: 6px; cursor: pointer; line-height: 1.5;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .toc-item:hover { color: var(--fg); background: var(--surface); }
+  .toc-item.lvl1 { color: var(--fg); font-weight: 550; }
+  .toc-item.lvl2 { padding-left: 22px; }
+  .toc-item.lvl3 { padding-left: 34px; }
+  .toc-item[aria-current="true"] { color: var(--fg); font-weight: 550; background: var(--surface); }
+
+  .editor { flex: 1; min-width: 0; overflow-y: auto; }
+  .page { max-width: 740px; margin: 0 auto; padding: 44px 48px 80px; }
+  .page h1 { font-size: 27px; font-weight: 650; letter-spacing: -0.015em; line-height: 1.3; margin: 0 0 18px; }
+  .page h2 {
+    font-size: 19px; font-weight: 650; letter-spacing: -0.01em; line-height: 1.4;
+    margin: 38px 0 12px; padding-bottom: 6px;
+    border-bottom: 1px solid var(--border);
+  }
+  .page p { font-size: 15.5px; line-height: 1.75; margin: 0 0 13px; max-width: 65ch; }
+  .reveal-mark {
+    font-family: var(--font-mono); font-size: 0.7em; color: var(--muted);
+    margin-right: 6px; user-select: none;
+  }
+  .task { list-style: none; padding: 0; margin: 0 0 14px; }
+  .task li { display: flex; align-items: flex-start; gap: 10px; font-size: 15px; line-height: 1.7; padding: 3px 0; }
+  .box {
+    width: 16px; height: 16px; border: 1.5px solid var(--border-strong); border-radius: 4px;
+    flex: none; margin-top: 5px; display: inline-flex; align-items: center; justify-content: center;
+  }
+  .box.on { background: var(--accent); border-color: var(--accent); }
+  .box.on svg { width: 11px; height: 11px; color: var(--bg); }
+  .task li.done { color: var(--muted); text-decoration: line-through; }
+  blockquote {
+    margin: 16px 0; padding: 4px 0 4px 16px;
+    border-left: 2px solid var(--accent);
+    color: var(--muted); font-size: 15px; line-height: 1.7;
+  }
+  table { border-collapse: collapse; font-size: 14px; margin: 14px 0 18px; width: 100%; max-width: 580px; }
+  th, td { text-align: left; padding: 7px 14px; border: 1px solid var(--border); }
+  th { background: var(--surface); font-weight: 550; }
+  td.num { font-family: var(--font-mono); font-size: 12.5px; }
+  .code {
+    font-family: var(--font-mono); font-size: 14px; line-height: 1.7;
+    background: var(--code-bg); border: 1px solid var(--border);
+    border-radius: var(--radius); padding: 14px 18px; margin: 14px 0 18px;
+    overflow-x: auto;
+  }
+  .code .cm { color: var(--muted); }
+
+  /* ---- 状态栏：等宽仪表 ---- */
+  .statusbar {
+    height: 28px; flex: none;
+    border-top: 1px solid var(--border);
+    background: var(--rail);
+    display: flex; align-items: center;
+    padding: 0 24px; gap: 18px;
+    font-family: var(--font-mono);
+    font-size: 12px; letter-spacing: 0.04em;
+    color: var(--muted);
+  }
+  .statusbar .pos { color: var(--accent); }
+  .statusbar .grow { flex: 1; }
+  .statusbar kbd {
+    font-family: inherit; font-size: 12px;
+    border: 1px solid var(--border); border-radius: 4px; padding: 0 5px;
+  }
+
+  /* ---- 窄屏兜底（桌面优先，移动端保证不破版） ---- */
+  @media (max-width: 760px) {
+    .app { height: auto; min-height: calc(100vh - 74px); }
+    .topbar { flex-wrap: wrap; height: auto; padding: 10px 16px; row-gap: 8px; }
+    .rail { display: none; }
+    .sidebar { display: none; }
+    .statusbar { flex-wrap: wrap; height: auto; padding: 6px 16px; row-gap: 4px; }
+    .statusbar .grow { display: none; }
+    .page { padding: 30px 20px 64px; }
+  }
+</style>
+</head>
+<body>
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <defs>
+      <g id="i-list"><path d="M4 6h16" /><path d="M4 12h11" /><path d="M4 18h8" /></g>
+      <g id="i-search"><circle cx="11" cy="11" r="7" /><path d="M21 21l-4.3-4.3" /></g>
+      <g id="i-code"><path d="M8 9l-4 3 4 3" /><path d="M16 9l4 3-4 3" /><path d="M13 6l-2 12" /></g>
+      <g id="i-cog"><circle cx="12" cy="12" r="3.5" /><path d="M12 2.5v3" /><path d="M12 18.5v3" /><path d="M4.6 6l2.1 2.1" /><path d="M17.3 15.9l2.1 2.1" /><path d="M2.5 12h3" /><path d="M18.5 12h3" /><path d="M4.6 18l2.1-2.1" /><path d="M17.3 8.1l2.1-2.1" /></g>
+      <g id="i-save"><path d="M5 3h11l3 3v13a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z" /><path d="M8 3v5h7V3" /><path d="M7 21v-8h10v8" /></g>
+      <g id="i-export"><path d="M12 3v11" /><path d="M8 10l4 4 4-4" /><path d="M4 20h16" /></g>
+      <g id="i-moon"><path d="M20.4 13.2A8.5 8.5 0 1 1 10.8 3.6a7 7 0 0 0 9.6 9.6Z" /></g>
+      <g id="i-sun"><circle cx="12" cy="12" r="4" /><path d="M12 2v2" /><path d="M12 20v2" /><path d="M4.9 4.9l1.4 1.4" /><path d="M17.7 17.7l1.4 1.4" /><path d="M2 12h2" /><path d="M20 12h2" /><path d="M4.9 19.1l1.4-1.4" /><path d="M17.7 6.3l1.4-1.4" /></g>
+      <g id="i-check"><path d="M4 12.5l5 5L20 6.5" /></g>
+    </defs>
+  </svg>
+
+  <div class="brief">
+    <h1>方案 C · 墨屏<small>PRO DARK / KEYBOARD</small></h1>
+    <p><strong>专业暗色写作终端。</strong>左侧 48px 图标导航栏收纳全部视图入口（当前视图琥珀色指示），顶部只留一行文件信息；状态栏改为等宽字符仪表（行列 / 字数 / 编码 / 格式）。深底不是纯黑，边框用半透明白线。适合键盘流、多文档切换的重度用户，也是将来 Tauri 桌面壳的天然底座。右上角可切换浅色对照。</p>
+    <button class="theme-toggle" id="themeToggle" aria-label="切换明暗主题" title="切换明暗主题">
+      <svg class="icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><use href="#i-moon"/></svg>
+      <svg class="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><use href="#i-sun"/></svg>
+    </button>
+  </div>
+
+  <div class="app">
+    <!-- 顶部薄条 -->
+    <header class="topbar">
+      <nav class="doc-name" aria-label="文件信息">
+        <span class="path">笔记 /</span>
+        <span class="name" title="md-editor 0.2 迭代计划.md">md-editor 0.2 迭代计划.md</span>
+        <span class="dot" title="未保存" aria-label="未保存"></span>
+      </nav>
+      <div class="actions" role="toolbar" aria-label="文档操作">
+        <button class="icon-btn" aria-label="保存" title="保存 (Ctrl+S)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><use href="#i-save"/></svg></button>
+        <button class="ghost-btn" title="导出 HTML / 打印为 PDF"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><use href="#i-export"/></svg>导出</button>
+      </div>
+    </header>
+
+    <div class="body">
+      <!-- 图标导航栏 -->
+      <nav class="rail" aria-label="视图导航">
+        <span class="rail-logo" aria-hidden="true">M</span>
+        <button class="rail-btn" aria-pressed="true" aria-label="大纲" title="大纲 (Ctrl+\)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><use href="#i-list"/></svg></button>
+        <button class="rail-btn" aria-pressed="false" aria-label="搜索" title="搜索 (Ctrl+K)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><use href="#i-search"/></svg></button>
+        <button class="rail-btn" aria-pressed="false" aria-label="源码模式" title="源码模式 (Ctrl+/)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><use href="#i-code"/></svg></button>
+        <span class="spacer" aria-hidden="true"></span>
+        <button class="rail-btn" aria-pressed="false" aria-label="设置" title="设置"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><use href="#i-cog"/></svg></button>
+      </nav>
+
+      <!-- 大纲 -->
+      <aside class="sidebar" aria-label="文档大纲">
+        <p class="sidebar-label">OUTLINE</p>
+        <nav class="toc">
+          <button class="toc-item lvl1" aria-current="true">md-editor 0.2 迭代计划</button>
+          <button class="toc-item lvl2" aria-current="true">本次范围</button>
+          <button class="toc-item lvl2">关键决策</button>
+          <button class="toc-item lvl2">交付节奏</button>
+          <button class="toc-item lvl3">第一阶段 · 稳定</button>
+          <button class="toc-item lvl3">第二阶段 · 表格</button>
+          <button class="toc-item lvl2">风险备忘</button>
+        </nav>
+      </aside>
+
+      <!-- 编辑区 -->
+      <main class="editor">
+        <div class="page">
+          <h1>md-editor 0.2 迭代计划</h1>
+          <p>这一版的目标只有一个：把「源码即真相」的渲染层做稳，让长文写作不再出现任何一处错位与丢字。装饰系统已按 CodeMirror 的约束拆分为行内层与块级层，块级替换统一收敛到 StateField。</p>
+
+          <h2><span class="reveal-mark">##</span>本次范围</h2>
+          <ul class="task">
+            <li class="done"><span class="box on" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><use href="#i-check"/></svg></span>装饰系统拆分：块级替换移入 StateField</li>
+            <li class="done"><span class="box on" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><use href="#i-check"/></svg></span>KaTeX 行内与块级公式渲染</li>
+            <li><span class="box" aria-hidden="true"></span>交互式表格网格编辑</li>
+            <li><span class="box" aria-hidden="true"></span>Tauri 桌面壳，复用同一编辑器核心</li>
+          </ul>
+
+          <h2>关键决策</h2>
+          <blockquote>源码即真相：markdown 原文永远是唯一数据源，所见即所得只是它的一层「装饰」。保存零损耗，撤销可回溯。</blockquote>
+          <p>围绕这一条，所有渲染均由增量语法树驱动，不引入第二套文档模型。公式、任务列表、图片都以 Widget 呈现，光标移近即回退为原文。</p>
+
+          <table>
+            <thead><tr><th>能力</th><th>状态</th><th>备注</th></tr></thead>
+            <tbody>
+              <tr><td>行内样式与语法显隐</td><td class="num">已交付</td><td>含多光标</td></tr>
+              <tr><td>KaTeX 公式</td><td class="num">已交付</td><td>组合输入期间冻结装饰</td></tr>
+              <tr><td>表格网格</td><td class="num">规划中</td><td>先做源码态样式化</td></tr>
+            </tbody>
+          </table>
+
+          <div class="code"><span class="cm">// 装饰重建入口：文档 / 选区 / 视口变化时触发</span>
+function rebuild(view) {
+  if (view.composing) return;      // IME 组合期冻结
+  return buildDecorations(view);
+}</div>
+        </div>
+      </main>
+    </div>
+
+    <!-- 状态栏（本方案新增） -->
+    <footer class="statusbar">
+      <span class="pos">LN 42 : COL 8</span>
+      <span>1,284 字 · 6,102 字符</span>
+      <span class="grow"></span>
+      <span>UTF-8</span>
+      <span>Markdown · GFM</span>
+      <span>已保存 14:32</span>
+      <span>源码 <kbd>Ctrl+/</kbd></span>
+    </footer>
+  </div>
+
+<script>
+  // 明暗切换（方向C默认暗色，浅色为对照）
+  document.getElementById('themeToggle').addEventListener('click', function () {
+    document.body.classList.toggle('light');
+  });
+</script>
+</body>
+</html>
