@@ -17,6 +17,10 @@
 - 打开 / 保存本地 `.md` 文件（File System Access API + 降级方案）、自动保存
 - 导出 HTML / 打印导出 PDF
 
+## 下载安装
+
+最新 Windows 安装包（NSIS / MSI）见 **[Releases](https://github.com/dxc-deng/md-edit/releases/latest)**。安装包未签名，SmartScreen 提示时选择「更多信息 → 仍要运行」。
+
 ## 快速开始
 
 ```bash
