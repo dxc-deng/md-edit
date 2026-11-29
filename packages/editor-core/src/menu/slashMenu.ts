@@ -115,7 +115,7 @@ function ensureStyles(): void {
   document.head.append(style)
 }
 
-/* ============ 守卫：光标在代码上下文中不触发 ============ */
+/* ============ 守卫与检测（纯函数，供测试与插件共用） ============ */
 
 function inCodeContext(state: EditorState, pos: number): boolean {
   const tree = syntaxTree(state)
@@ -128,6 +128,51 @@ function inCodeContext(state: EditorState, pos: number): boolean {
     }
   }
   return false
+}
+
+export interface SlashTrigger {
+  /** 「/」本身的位置（应用命令时连斜杠一起替换） */
+  from: number
+  to: number
+  query: string
+}
+
+const SLASH_TAIL = /[/／]([^/\s／]*)$/
+
+/**
+ * 光标处是否为「/命令」触发态：
+ * 斜杠需位于行首、空白、CJK 字符或全角标点之后；紧跟拉丁字母/数字
+ * （URL、路径）不触发；代码上下文不触发。
+ */
+export function detectSlashQuery(state: EditorState): SlashTrigger | null {
+  const sel = state.selection.main
+  if (!sel.empty) return null
+  const head = sel.head
+  const line = state.doc.lineAt(head)
+  const before = state.doc.sliceString(line.from, head)
+  const m = SLASH_TAIL.exec(before)
+  if (!m || m[1].length > 24 || inCodeContext(state, head)) return null
+
+  const slashIdx = before.length - m[1].length - 1
+  const prev = slashIdx > 0 ? before[slashIdx - 1] : ''
+  const prevOk =
+    prev === '' ||
+    /\s/.test(prev) ||
+    /[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]/.test(prev) ||
+    /[，。、；：！？…—·（）【】《》「」『』“”‘’～％]/.test(prev)
+  if (!prevOk) return null
+
+  return { from: head - m[1].length - 1, to: head, query: m[1].toLowerCase() }
+}
+
+/** 按查询词过滤命令项（空查询返回全部）。 */
+export function filterSlashItems(query: string): SlashItem[] {
+  return ITEMS.filter(
+    (it) =>
+      query === '' ||
+      it.name.toLowerCase().includes(query) ||
+      it.keywords.some((k) => k.includes(query) || query.includes(k)),
+  )
 }
 
 /* ============ 插件 ============ */
@@ -182,37 +227,13 @@ class SlashMenuPlugin {
   }
 
   recompute(): void {
-    const state = this.view.state
-    const sel = state.selection.main
-    if (!sel.empty) return this.hide()
-    const head = sel.head
-    const line = state.doc.lineAt(head)
-    const before = state.doc.sliceString(line.from, head)
-    const m = /[/／]([^/\s／]*)$/.exec(before)
-    if (!m || m[1].length > 24 || inCodeContext(state, head)) return this.hide()
+    const trigger = detectSlashQuery(this.view.state)
+    if (!trigger) return this.hide()
 
-    // 触发位置限制：斜杠需位于行首、空白、CJK 字符或全角标点之后；
-    // 紧跟拉丁字母/数字（URL、路径如 http://、a/b）不触发。
-    const slashIdx = before.length - m[1].length - 1
-    const prev = slashIdx > 0 ? before[slashIdx - 1] : ''
-    const prevOk =
-      prev === '' ||
-      /\s/.test(prev) ||
-      /[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]/.test(prev) ||
-      /[，。、；：！？…—·（）【】《》「」『』“”‘’～％]/.test(prev)
-    if (!prevOk) return this.hide()
-
-    const query = m[1].toLowerCase()
-    this.filtered = ITEMS.filter(
-      (it) =>
-        query === '' ||
-        it.name.toLowerCase().includes(query) ||
-        it.keywords.some((k) => k.includes(query) || query.includes(k)),
-    )
+    this.filtered = filterSlashItems(trigger.query)
     if (!this.filtered.length) return this.hide()
 
-    // range 覆盖「/ + 查询词」整体（斜杠一并替换）
-    this.range = { from: head - m[1].length - 1, to: head }
+    this.range = { from: trigger.from, to: trigger.to }
     this.active = 0
     this.render()
     this.open = true

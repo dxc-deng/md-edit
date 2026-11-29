@@ -1,16 +1,17 @@
 import { EditorSelection } from '@codemirror/state'
+import type { EditorState, TransactionSpec } from '@codemirror/state'
 import type { EditorView, KeyBinding } from '@codemirror/view'
 import { indentMore, indentLess } from '@codemirror/commands'
 import { insertNewlineContinueMarkup, deleteMarkupBackward } from '@codemirror/lang-markdown'
 
 /**
- * 三态智能包裹：选区已处于标记内侧 → 去除两侧标记（取消）；
- * 选区自带完整标记 → 剥离；否则包裹。空选区插入成对标记并把光标
- * 停在中间（Typora 行为）。供快捷键与选区浮动工具条共用。
+ * 三态智能包裹的纯事务构建（不依赖 EditorView，供测试与 toggleWrap 共用）：
+ * 选区已处于标记内侧 → 去除两侧标记（取消）；选区自带完整标记 → 剥离；
+ * 否则包裹。空选区插入成对标记并把光标停在中间（Typora 行为）。
  */
-export function toggleWrap(view: EditorView, marker: string): boolean {
-  const tr = view.state.changeByRange((range) => {
-    const doc = view.state.doc
+export function wrapTransactionSpec(state: EditorState, marker: string): TransactionSpec {
+  return state.changeByRange((range) => {
+    const doc = state.doc
     const before = doc.sliceString(Math.max(0, range.from - marker.length), range.from)
     const after = doc.sliceString(range.to, Math.min(doc.length, range.to + marker.length))
     // 选区紧贴两侧标记（渲染态选中的是内层文字）→ 移除两侧标记 = 取消
@@ -40,7 +41,11 @@ export function toggleWrap(view: EditorView, marker: string): boolean {
         : EditorSelection.range(range.from + marker.length, range.to + marker.length),
     }
   })
-  view.dispatch({ ...tr, scrollIntoView: true })
+}
+
+/** 对 view 应用三态包裹（快捷键与选区工具条共用）。 */
+export function toggleWrap(view: EditorView, marker: string): boolean {
+  view.dispatch({ ...wrapTransactionSpec(view.state, marker), scrollIntoView: true })
   return true
 }
 

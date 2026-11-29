@@ -24,6 +24,7 @@ npm install
 npm run dev            # Web 版 http://localhost:5173
 npm run build          # 生产构建（apps/web/dist）
 npm run check          # TypeScript 类型检查
+npm test               # 单元测试（vitest：装饰系统 / 命令菜单 / 高亮解析 / 大纲）
 npm run desktop:dev    # Tauri 桌面版开发窗口（需 Rust 工具链）
 npm run desktop:build  # 桌面版生产构建 + 安装包
 ```

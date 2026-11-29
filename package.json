@@ -12,7 +12,11 @@
     "dev": "npm run dev --workspace @md/web",
     "build": "npm run build --workspace @md/web",
     "check": "npm run check --workspaces --if-present",
+    "test": "vitest run",
     "desktop:dev": "npm run dev --workspace @md/desktop",
     "desktop:build": "npm run tauri:build --workspace @md/desktop"
+  },
+  "devDependencies": {
+    "vitest": "^5.1.2"
   }
 }

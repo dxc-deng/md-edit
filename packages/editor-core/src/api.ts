@@ -2,14 +2,12 @@ import { Compartment, EditorState } from '@codemirror/state'
 import { EditorView, drawSelection, keymap, placeholder } from '@codemirror/view'
 import { defaultKeymap, history, historyKeymap, isolateHistory } from '@codemirror/commands'
 import { search, searchKeymap } from '@codemirror/search'
-import { markdown, markdownLanguage } from '@codemirror/lang-markdown'
-import { languages } from '@codemirror/language-data'
 import { indentUnit } from '@codemirror/language'
 import { mdDecorations } from './decorate/plugin'
 import { mdBlockDecorations, mdRefreshBlockDecorations } from './decorate/blockField'
 import { slashMenu } from './menu/slashMenu'
 import { selectionToolbar } from './menu/selectionToolbar'
-import { highlightInlineParser } from './highlight'
+import { markdownSupport } from './language'
 import { mdSyntaxHighlighting, mdTheme } from './theme'
 import { mdKeymap } from './keymap'
 
@@ -50,16 +48,7 @@ export class MdEditor {
         extensions: [
           mdTheme,
           mdSyntaxHighlighting,
-          markdown({
-            base: markdownLanguage,
-            codeLanguages: languages,
-            extensions: [
-              {
-                defineNodes: [{ name: 'Highlight' }, { name: 'HighlightMark' }],
-                parseInline: [highlightInlineParser],
-              },
-            ],
-          }),
+          markdownSupport(),
           indentUnit.of('  '),
           history(),
           drawSelection(),
