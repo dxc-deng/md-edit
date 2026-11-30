@@ -1,4 +1,4 @@
-import { MdEditor, getOutline, type Heading } from '@md/editor-core'
+import { MdEditor, getOutline, type Heading } from './editor-core'
 import {
   openFileViaPicker,
   saveFileAs,

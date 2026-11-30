@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { EditorSelection } from '@codemirror/state'
-import { selectionTouches } from '../src/decorate/reveal'
+import { selectionTouches } from '../src/editor-core/decorate/reveal'
 
 const sel = (ranges: Array<[number, number?]>) =>
   EditorSelection.create(ranges.map(([a, h]) => EditorSelection.range(a, h ?? a)))

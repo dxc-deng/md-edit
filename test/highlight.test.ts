@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { GFM, parser } from '@lezer/markdown'
-import { highlightInlineParser } from '../src/highlight'
+import { highlightInlineParser } from '../src/editor-core/highlight'
 
 // 与 language.ts 相同的注册方式：defineNodes + parseInline
 const p = parser.configure([

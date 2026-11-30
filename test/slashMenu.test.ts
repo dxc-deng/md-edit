@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { detectSlashQuery, filterSlashItems } from '../src/menu/slashMenu'
+import { detectSlashQuery, filterSlashItems } from '../src/editor-core/menu/slashMenu'
 import { makeState } from './helpers'
 
 describe('detectSlashQuery（/ 命令触发规则）', () => {

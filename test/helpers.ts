@@ -1,7 +1,7 @@
 import { EditorSelection, EditorState } from '@codemirror/state'
 import { ensureSyntaxTree, syntaxTree } from '@codemirror/language'
 import type { Tree } from '@lezer/common'
-import { markdownSupport } from '../src/language'
+import { markdownSupport } from '../src/editor-core/language'
 
 /** 建一个已完整解析语法树的编辑状态（无 DOM 依赖）。 */
 export function makeState(doc: string, anchor?: number, head?: number): EditorState {

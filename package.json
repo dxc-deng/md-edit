@@ -4,18 +4,37 @@
   "version": "0.1.0",
   "description": "A Typora-style WYSIWYG markdown editor built on CodeMirror 6",
   "license": "MIT",
-  "workspaces": [
-    "packages/*",
-    "apps/*"
-  ],
+  "type": "module",
   "scripts": {
-    "build": "npm run build --workspace @md/web",
-    "check": "npm run check --workspaces --if-present",
-    "test": "vitest run",
-    "desktop:dev": "npm run dev --workspace @md/desktop",
-    "desktop:build": "npm run tauri:build --workspace @md/desktop"
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "tauri": "tauri",
+    "desktop:dev": "tauri dev",
+    "desktop:build": "tauri build",
+    "check": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@codemirror/commands": "^6.8.0",
+    "@codemirror/lang-markdown": "^6.3.0",
+    "@codemirror/language": "^6.11.0",
+    "@codemirror/language-data": "^6.5.0",
+    "@codemirror/search": "^6.5.0",
+    "@codemirror/state": "^6.5.0",
+    "@codemirror/view": "^6.36.0",
+    "@lezer/common": "^1.2.0",
+    "@lezer/highlight": "^1.2.0",
+    "@lezer/markdown": "^1.4.0",
+    "katex": "^0.16.11",
+    "markdown-it": "^14.1.0",
+    "markdown-it-task-lists": "^2.1.1"
   },
   "devDependencies": {
+    "@tauri-apps/cli": "^2",
+    "@types/markdown-it": "^14.1.2",
+    "typescript": "^5.9.0",
+    "vite": "^7.0.0",
     "vitest": "^5.1.2"
   }
 }

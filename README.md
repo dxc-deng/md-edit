@@ -25,8 +25,8 @@
 
 ```bash
 npm install
-npm run desktop:dev    # 启动桌面版开发窗口（需 Rust 工具链，内含前端热更新）
-npm run desktop:build  # 生产构建 + 安装包（NSIS / MSI）
+npm run tauri dev      # 启动桌面应用（开发模式，前端热更新）
+npm run tauri build    # 生产构建 + 安装包（NSIS / MSI）
 npm run check          # TypeScript 类型检查
 npm test               # 单元测试（vitest：装饰系统 / 命令菜单 / 高亮解析 / 大纲）
 ```
@@ -48,17 +48,20 @@ npm test               # 单元测试（vitest：装饰系统 / 命令菜单 / �
 
 ## 架构
 
-npm workspaces 单仓：
+采用 **Tauri 官方模板结构**（前端与 `src-tauri` 同级）：
 
 ```
-packages/editor-core   # 框架无关、可独立复用的编辑器核心
-apps/web               # 桌面前端（文件读写、大纲、导出、主题；构建产物嵌入桌面壳）
-apps/desktop           # Tauri 2 桌面外壳（src-tauri 为 Rust 工程）
+src/                   # 前端源码
+│   ├── main.ts        #   应用装配（文件读写、大纲、导出、主题）
+│   └── editor-core/   #   编辑器核心（CodeMirror 6 混合渲染，框架无关、可独立复用）
+src-tauri/             # Tauri 2 桌面外壳（Rust 工程）
+test/                  # 单元测试（vitest，headless）
+demo/                  # 全语法演示文档
 ```
 
-产品形态**仅桌面端**：`apps/web` 是桌面前端包，不做独立 Web 部署；开发统一用 `desktop:dev`（Vite 热更新直达桌面窗口）。Windows 需 Rust + MSVC C++ 工具链 + WebView2（Win10/11 一般自带）。文件读写走 File System Access API（WebView2 支持），后续可切换 Tauri fs 插件获得原生对话框。
+产品形态**仅桌面端**。开发统一用 `npm run tauri dev`（Vite 热更新直达桌面窗口，devUrl 固定 1420 端口）。Windows 需 Rust + MSVC C++ 工具链 + WebView2（Win10/11 一般自带）。文件读写走 File System Access API（WebView2 支持），后续可切换 Tauri fs 插件获得原生对话框。
 
-**渲染原理**（`packages/editor-core/src/decorate/`）：
+**渲染原理**（`src/editor-core/decorate/`）：
 
 1. markdown 源文本存于 CodeMirror `EditorState`，永远不被改写
 2. `@lezer/markdown` 增量解析出语法树
@@ -74,7 +77,7 @@ apps/desktop           # Tauri 2 桌面外壳（src-tauri 为 Rust 工程）
 - 大文档（~1MB）单次按键装饰重建约 20ms；后续可引入按视口分块的 StateField
 - 主 bundle 未做代码分割（language-data 打包了全部嵌套语言高亮）
 - 后续：Mermaid 图表、命令面板（Ctrl+K）、多文件标签页、桌面版 Tauri fs 原生文件对话框
-- 开发提示：`packages/editor-core` 位于 vite root 之外，文件监听不生效——**编辑核心代码后需重启 dev server** 才能看到变化
+- 开发提示：编辑器核心位于 `src/editor-core/`（vite root 内），改动与前端一样即时热更新，无需重启 dev server
 
 ## License
 

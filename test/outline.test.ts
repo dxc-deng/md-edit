@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { getOutline } from '../src/outline'
+import { getOutline } from '../src/editor-core/outline'
 import { makeState } from './helpers'
 
 describe('getOutline（大纲提取）', () => {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { wrapTransactionSpec, isWrappedBy, isInsideLink } from '../src/keymap'
+import { wrapTransactionSpec, isWrappedBy, isInsideLink } from '../src/editor-core/keymap'
 import { makeState } from './helpers'
 import { EditorSelection } from '@codemirror/state'
 import type { EditorState } from '@codemirror/state'
