@@ -1,6 +1,6 @@
 # md-edit
 
-一个 Typora 风格的**所见即所得** Markdown 编辑器（Web 版 + Tauri 桌面版）。
+一个 Typora 风格的**所见即所得** Markdown 桌面编辑器（Tauri + CodeMirror 6）。
 
 - 源码即真相：markdown 原文始终是唯一数据源，渲染只是「装饰」——保存 100% 无损
 - Typora 手感：光标所在处显示 `**语法**`，移开即渲染为富文本样式
@@ -25,12 +25,10 @@
 
 ```bash
 npm install
-npm run dev            # Web 版 http://localhost:5173
-npm run build          # 生产构建（apps/web/dist）
+npm run desktop:dev    # 启动桌面版开发窗口（需 Rust 工具链，内含前端热更新）
+npm run desktop:build  # 生产构建 + 安装包（NSIS / MSI）
 npm run check          # TypeScript 类型检查
 npm test               # 单元测试（vitest：装饰系统 / 命令菜单 / 高亮解析 / 大纲）
-npm run desktop:dev    # Tauri 桌面版开发窗口（需 Rust 工具链）
-npm run desktop:build  # 桌面版生产构建 + 安装包
 ```
 
 打开 `demo/all-syntax.md` 可一览全部支持的语法。
@@ -54,11 +52,11 @@ npm workspaces 单仓：
 
 ```
 packages/editor-core   # 框架无关、可独立复用的编辑器核心
-apps/web               # Web 应用壳（文件读写、大纲、导出、主题）
-apps/desktop           # Tauri 桌面壳（复用 web 前端，src-tauri 为 Rust 工程）
+apps/web               # 桌面前端（文件读写、大纲、导出、主题；构建产物嵌入桌面壳）
+apps/desktop           # Tauri 2 桌面外壳（src-tauri 为 Rust 工程）
 ```
 
-**桌面版**（Tauri 2）：Windows 需 Rust + MSVC C++ 工具链 + WebView2（Win10/11 一般自带）。`desktop:dev` 复用 Vite dev server 热更新；`desktop:build` 产出安装包。桌面版直接运行 Web 前端，文件读写继续走 File System Access API（WebView2 支持），后续可切换 Tauri fs 插件获得原生对话框。
+产品形态**仅桌面端**：`apps/web` 是桌面前端包，不做独立 Web 部署；开发统一用 `desktop:dev`（Vite 热更新直达桌面窗口）。Windows 需 Rust + MSVC C++ 工具链 + WebView2（Win10/11 一般自带）。文件读写走 File System Access API（WebView2 支持），后续可切换 Tauri fs 插件获得原生对话框。
 
 **渲染原理**（`packages/editor-core/src/decorate/`）：
 

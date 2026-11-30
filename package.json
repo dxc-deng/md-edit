@@ -9,7 +9,6 @@
     "apps/*"
   ],
   "scripts": {
-    "dev": "npm run dev --workspace @md/web",
     "build": "npm run build --workspace @md/web",
     "check": "npm run check --workspaces --if-present",
     "test": "vitest run",
