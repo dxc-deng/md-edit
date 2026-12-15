@@ -8,6 +8,7 @@ export { mdKeymap, toggleWrap } from './keymap'
 export { slashMenu } from './menu/slashMenu'
 export { selectionToolbar } from './menu/selectionToolbar'
 export { highlightInlineParser } from './highlight'
+export { setImageSrcResolver } from './decorate/widgets'
 
 // KaTeX fonts/styles are part of the editor's public surface.
 import 'katex/dist/katex.min.css'

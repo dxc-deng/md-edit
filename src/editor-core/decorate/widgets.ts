@@ -1,6 +1,25 @@
 import { EditorView, WidgetType } from '@codemirror/view'
 import { renderToString } from 'katex'
 
+/**
+ * Host hook: map a markdown image source (e.g. relative `assets/x.png`) to a
+ * URL the webview can load (desktop: Tauri asset protocol). Null = identity.
+ */
+let imageSrcResolver: ((src: string) => string) | null = null
+
+export function setImageSrcResolver(resolver: ((src: string) => string) | null): void {
+  imageSrcResolver = resolver
+}
+
+export function resolveImageSrc(src: string): string {
+  if (!imageSrcResolver) return src
+  try {
+    return imageSrcResolver(src)
+  } catch {
+    return src
+  }
+}
+
 /** Styled bullet that replaces a hidden `-`/`*`/`+` list marker. */
 export class BulletWidget extends WidgetType {
   eq(other: WidgetType): boolean {
@@ -66,6 +85,7 @@ export class ImageWidget extends WidgetType {
     readonly from: number,
     readonly src: string,
     readonly alt: string,
+    readonly resolved: string = src,
   ) {
     super()
   }
@@ -75,7 +95,8 @@ export class ImageWidget extends WidgetType {
       other instanceof ImageWidget &&
       other.from === this.from &&
       other.src === this.src &&
-      other.alt === this.alt
+      other.alt === this.alt &&
+      other.resolved === this.resolved
     )
   }
 
@@ -83,7 +104,7 @@ export class ImageWidget extends WidgetType {
     const wrap = document.createElement('span')
     wrap.className = 'md-image-wrap'
     const img = document.createElement('img')
-    img.src = this.src
+    img.src = this.resolved
     if (this.alt) img.alt = this.alt
     img.addEventListener('error', () => {
       wrap.classList.add('md-image-fallback')

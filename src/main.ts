@@ -1,12 +1,23 @@
-import { MdEditor, getOutline, type Heading } from './editor-core'
+import { MdEditor, getOutline, setImageSrcResolver, type Heading } from './editor-core'
 import {
   openFileViaPicker,
+  openFileAtPath,
   saveFileAs,
   saveToHandle,
   pickDroppedFile,
   saveImageBlob,
+  dirName,
+  joinPath,
   type MdFileHandle,
 } from './fileio'
+import {
+  isTauri,
+  initialFile,
+  onOpenFile,
+  setWindowTitle,
+  onWindowCloseRequested,
+  assetUrl,
+} from './desktop'
 import { buildExportHtml, exportHtmlFile, printPdf } from './export'
 import { pushRecent, getRecents, removeRecent, type RecentEntry } from './recent'
 import { WELCOME_DOC } from './welcome'
@@ -34,6 +45,18 @@ const THEME_KEY = 'md-editor:theme'
 let fileHandle: MdFileHandle | null = null
 let fileName = '未命名.md'
 let dirty = false
+
+// 桌面端：相对图片路径（如 assets/xxx.png）相对当前文档目录解析，
+// 再转成 WebView 可加载的 asset 协议 URL。
+if (isTauri()) {
+  setImageSrcResolver((src) => {
+    const isAbs = /^(?:[A-Za-z]:[\\/]|[\\/])/.test(src)
+    if (!isAbs && /^[a-z][a-z0-9+.-]*:/i.test(src)) return src // data: / http: / https: / blob: …
+    const baseDir = fileHandle?.path ? dirName(fileHandle.path) : ''
+    const abs = isAbs ? src : joinPath(baseDir, src)
+    return assetUrl(abs)
+  })
+}
 
 // ---------- theme ----------
 
@@ -138,6 +161,9 @@ function refreshTitle(): void {
   fileTitle.textContent = fileName
   fileTitle.setAttribute('title', fileName)
   saveDot.hidden = !dirty
+  if (isTauri()) {
+    void setWindowTitle(`${dirty ? '• ' : ''}${fileName} — md-edit`).catch(() => {})
+  }
 }
 
 function markDirty(): void {
@@ -334,12 +360,12 @@ exportBtn.addEventListener('click', () => {
 
 $('menu-export-html').addEventListener('click', () => {
   closeMenus()
-  exportHtmlFile(fileName, editor.getMarkdown())
+  void exportHtmlFile(fileName, editor.getMarkdown())
 })
 
 $('menu-export-pdf').addEventListener('click', () => {
   closeMenus()
-  printPdf(fileName, editor.getMarkdown())
+  void printPdf(fileName, editor.getMarkdown())
 })
 
 // 最近文件
@@ -375,6 +401,11 @@ async function renderRecentMenu(): Promise<void> {
 
 async function openRecent(entry: RecentEntry): Promise<void> {
   try {
+    if (entry.path) {
+      loadOpened(await openFileAtPath(entry.path))
+      return
+    }
+    if (!entry.handle) throw new Error('empty recent entry')
     const file = await entry.handle.getFile()
     loadOpened({ name: file.name, text: await file.text(), handle: entry.handle })
   } catch {
@@ -463,5 +494,32 @@ window.addEventListener('beforeunload', (e) => {
   }
 })
 
+// ---------- 桌面端集成 ----------
+
+async function openPathFromDesktop(path: string): Promise<void> {
+  try {
+    loadOpened(await openFileAtPath(path))
+  } catch (e) {
+    console.error('[md-edit] open file failed:', e)
+    window.alert(`无法打开文件：\n${path}\n\n${String((e as Error)?.message ?? e)}`)
+  }
+}
+
+async function initDesktop(): Promise<void> {
+  try {
+    // 先挂监听再查初始参数，避免第二个实例的通知与启动参数竞争。
+    await onOpenFile((path) => void openPathFromDesktop(path))
+    await onWindowCloseRequested(() => {
+      if (!dirty) return true
+      return window.confirm('当前文档有未保存的修改，确定要关闭吗？')
+    })
+    const initial = await initialFile()
+    if (initial) await openPathFromDesktop(initial)
+  } catch (e) {
+    console.error('[md-edit] desktop init failed:', e)
+  }
+}
+
 refreshAll()
 editor.focus()
+if (isTauri()) void initDesktop()

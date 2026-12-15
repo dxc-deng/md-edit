@@ -27,6 +27,8 @@ export class DecorationsBuilder {
   readonly codeRanges: SpanRange[] = []
   /** Ranges currently replaced by rendered block math. */
   blockMathRanges: SpanRange[] = []
+  /** All callers' block-level replaced regions (block math, tables, HR…). */
+  replacedRanges: SpanRange[] = []
 
   constructor(
     readonly state: EditorState,
@@ -73,6 +75,7 @@ export class DecorationsBuilder {
 
   replace(from: number, to: number, spec: { widget?: WidgetType; block?: boolean } = {}): void {
     if (to <= from) return
+    if (spec.block) this.replacedRanges.push({ from, to })
     this.add(from, to, Decoration.replace(spec))
   }
 
@@ -109,6 +112,12 @@ export class DecorationsBuilder {
 
   inBlockMath(pos: number): boolean {
     for (const r of this.blockMathRanges) if (pos >= r.from && pos < r.to) return true
+    return false
+  }
+
+  /** True when `pos` lies inside a region replaced wholesale by a block widget. */
+  inReplaced(pos: number): boolean {
+    for (const r of this.replacedRanges) if (pos >= r.from && pos < r.to) return true
     return false
   }
 

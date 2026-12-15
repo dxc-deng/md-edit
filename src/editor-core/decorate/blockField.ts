@@ -11,6 +11,8 @@ export interface BlockDecorationData {
   decorations: DecorationSet
   /** Regions currently shown as rendered block math. */
   blockMathRanges: SpanRange[]
+  /** All regions replaced wholesale by block widgets (math, tables, HR…). */
+  replacedRanges: SpanRange[]
 }
 
 /** Effect that forces a rebuild (used once after view creation, when the initial parse exists). */
@@ -30,7 +32,11 @@ function buildBlockData(state: EditorState): BlockDecorationData {
   })
   buildBlockMathDecorations(b)
   buildBlockReplacements(b)
-  return { decorations: Decoration.set(b.ranges, true), blockMathRanges: b.blockMathRanges }
+  return {
+    decorations: Decoration.set(b.ranges, true),
+    blockMathRanges: b.blockMathRanges,
+    replacedRanges: b.replacedRanges,
+  }
 }
 
 /**

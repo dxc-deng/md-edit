@@ -120,7 +120,7 @@ writeFileSync(join(here, 'source.png'), src)
 console.log('source.png:', src.length, 'bytes')
 
 const fav = encodePng(makeIcon(64), 64)
-const favPath = join(here, '../../../web/public/favicon.png')
+const favPath = join(here, '../../public/favicon.png')
 mkdirSync(dirname(favPath), { recursive: true })
 writeFileSync(favPath, fav)
 console.log('favicon.png:', fav.length, 'bytes →', favPath)

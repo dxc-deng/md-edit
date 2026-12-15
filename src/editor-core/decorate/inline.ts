@@ -1,5 +1,5 @@
 import { Decoration } from '@codemirror/view'
-import { ImageWidget } from './widgets'
+import { ImageWidget, resolveImageSrc } from './widgets'
 import { childrenOfType, type DecorationsBuilder } from './builder'
 import type { SyntaxNodeRef } from '@lezer/common'
 
@@ -15,8 +15,9 @@ export function buildInlineDecorations(b: DecorationsBuilder): void {
     from: b.from,
     to: b.to,
     enter(node) {
-      // Inside a rendered math block everything is replaced wholesale.
-      if (b.inBlockMath(node.from)) return false
+      // Inside a rendered block (math block, table, …) everything is replaced
+      // wholesale by the StateField side — skip the whole subtree.
+      if (b.inReplaced(node.from)) return false
       switch (node.name) {
         case 'StrongEmphasis':
           handleMarkedInline(b, node, 'md-strong', 'EmphasisMark')
@@ -96,5 +97,7 @@ function handleImage(b: DecorationsBuilder, node: SyntaxNodeRef): void {
   const text = b.doc.sliceString(node.from, node.to)
   const m = IMAGE_RE.exec(text)
   if (!m) return
-  b.replace(node.from, node.to, { widget: new ImageWidget(b.pluginView, node.from, m[2], m[1]) })
+  b.replace(node.from, node.to, {
+    widget: new ImageWidget(b.pluginView, node.from, m[2], m[1], resolveImageSrc(m[2])),
+  })
 }

@@ -61,14 +61,14 @@ export function buildBlockMathDecorations(b: DecorationsBuilder): void {
  * decorations (plugin side). Regions already rendered as block math are
  * skipped, as is anything inside code.
  */
-export function buildInlineMathDecorations(b: DecorationsBuilder, blockRanges: SpanRange[]): void {
+export function buildInlineMathDecorations(b: DecorationsBuilder, skipRanges: SpanRange[]): void {
   const firstLine = b.doc.lineAt(b.from).number
   const lastLine = b.doc.lineAt(b.to).number
 
   for (let n = firstLine; n <= lastLine; n++) {
     const line = b.doc.line(n)
     if (b.inCode(line.from)) continue
-    if (blockRanges.some((r) => line.from >= r.from && line.from < r.to)) continue
+    if (skipRanges.some((r) => line.from >= r.from && line.from < r.to)) continue
 
     INLINE.lastIndex = 0
     let m: RegExpExecArray | null

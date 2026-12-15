@@ -111,11 +111,42 @@ export const mdTheme = EditorView.theme({
   '.md-link:hover': { textDecoration: 'underline' },
   '.md-list-number': { color: 'var(--md-muted)' },
 
-  // Table (MVP keeps the source visible, styled)
+  // Table source (revealed when the caret is inside the table)
   '.md-table': {
     fontFamily: 'var(--md-font-mono)',
     fontSize: '0.9em',
     backgroundColor: 'var(--md-table-bg)',
+  },
+  // Rendered GFM table widget (click to reveal source)
+  '.md-table-widget': {
+    display: 'block',
+    padding: '10px 0',
+    overflowX: 'auto',
+    cursor: 'text',
+  },
+  '.md-table-widget table': {
+    borderCollapse: 'collapse',
+    width: '100%',
+    fontSize: '0.94em',
+    lineHeight: '1.6',
+  },
+  '.md-table-widget th, .md-table-widget td': {
+    border: '1px solid var(--md-border)',
+    padding: '7px 12px',
+  },
+  '.md-table-widget th': {
+    backgroundColor: 'var(--md-code-bg)',
+    fontWeight: '600',
+  },
+  '.md-table-widget tbody tr:nth-child(even)': {
+    backgroundColor: 'var(--md-table-bg)',
+  },
+  '.md-table-widget code': {
+    fontFamily: 'var(--md-font-mono)',
+    fontSize: '0.88em',
+  },
+  '.md-table-widget a': {
+    color: 'var(--md-link)',
   },
 
   // Widgets

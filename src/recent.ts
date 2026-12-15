@@ -2,7 +2,8 @@ import type { MdFileHandle } from './fileio'
 
 /**
  * 最近文件列表：File System Access 句柄可以直接存进 IndexedDB
- * （结构化克隆），下次启动无需重新选择文件。
+ * （结构化克隆），下次启动无需重新选择文件；
+ * 桌面端的句柄带函数不可克隆，改存绝对路径。
  */
 
 const DB_NAME = 'md-editor'
@@ -10,10 +11,13 @@ const STORE = 'recents'
 const MAX = 8
 
 export interface RecentEntry {
-  /** 以文件名为幂等键 */
+  /** 桌面端为绝对路径，浏览器端为文件名 */
   id: string
   name: string
-  handle: MdFileHandle
+  /** 浏览器端文件句柄（File System Access） */
+  handle?: MdFileHandle
+  /** 桌面端绝对路径（Tauri） */
+  path?: string
   ts: number
 }
 
@@ -43,8 +47,13 @@ function asPromise<T>(req: IDBRequest<T>): Promise<T> {
 export async function pushRecent(handle: MdFileHandle): Promise<void> {
   try {
     const store = await tx('readwrite')
-    const id = handle.name
-    await asPromise(store.put({ id, name: handle.name, handle, ts: Date.now() }))
+    if (handle.path) {
+      const id = handle.path
+      await asPromise(store.put({ id, name: handle.name, path: handle.path, ts: Date.now() }))
+    } else {
+      const id = handle.name
+      await asPromise(store.put({ id, name: handle.name, handle, ts: Date.now() }))
+    }
     // 超出上限的旧条目按时间淘汰
     const all = (await asPromise(store.getAll())) as RecentEntry[]
     const stale = all.sort((a, b) => b.ts - a.ts).slice(MAX)

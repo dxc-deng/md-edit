@@ -2,6 +2,7 @@ import MarkdownIt from 'markdown-it'
 import taskLists from 'markdown-it-task-lists'
 import { renderToString } from 'katex'
 import { downloadFile } from './fileio'
+import { isTauri, pickSavePath, writeTextFile, writeTempHtml, openInDefaultApp } from './desktop'
 
 const md = new MarkdownIt({ html: false, linkify: true, breaks: false })
 md.use(taskLists)
@@ -23,6 +24,10 @@ const EXPORT_CSS = `
   .md-math-block { text-align: center; margin: 1.4em 0; overflow-x: auto; }
   .task-list-item { list-style: none; margin-left: -1.2em; }
   input[type="checkbox"] { margin-right: .4em; }
+  @media print {
+    body { margin: 0 auto; }
+    @page { margin: 18mm 16mm; }
+  }
 `
 
 const KATEX_CDN = 'https://cdn.jsdelivr.net/npm/katex@0.16.22/dist/katex.min.css'
@@ -109,23 +114,50 @@ export function buildExportHtml(name: string, src: string): string {
   return fullHtml(base, renderToHtmlBody(src))
 }
 
-export function exportHtmlFile(name: string, src: string): void {
-  downloadFile(exportFileName(name), 'text/html;charset=utf-8', buildExportHtml(name, src))
-}
-
 function exportFileName(name: string): string {
   return (name.replace(/\.(md|markdown|mdx|txt)$/i, '') || 'document') + '.html'
 }
 
-export function printPdf(name: string, src: string): void {
+export async function exportHtmlFile(name: string, src: string): Promise<void> {
+  const html = buildExportHtml(name, src)
+  if (isTauri()) {
+    try {
+      const picked = await pickSavePath(exportFileName(name), [{ name: 'HTML', extensions: ['html'] }])
+      if (!picked) return
+      const path = /\.[^\\/]+$/.test(picked) ? picked : `${picked}.html`
+      await writeTextFile(path, html)
+    } catch (e) {
+      console.error('[md-edit] export html failed:', e)
+      window.alert(`导出 HTML 失败：${String((e as Error)?.message ?? e)}`)
+    }
+    return
+  }
+  downloadFile(exportFileName(name), 'text/html;charset=utf-8', html)
+}
+
+export async function printPdf(name: string, src: string): Promise<void> {
   const base = name.replace(/\.(md|markdown|mdx|txt)$/i, '') || 'document'
+  const html = fullHtml(base, renderToHtmlBody(src))
+
+  // 桌面端：写入临时 HTML 并交给默认浏览器，在浏览器打印对话框里「另存为 PDF」。
+  if (isTauri()) {
+    try {
+      const path = await writeTempHtml(html)
+      await openInDefaultApp(path)
+    } catch (e) {
+      console.error('[md-edit] export pdf failed:', e)
+      window.alert(`导出 PDF 失败：${String((e as Error)?.message ?? e)}`)
+    }
+    return
+  }
+
   const w = window.open('', '_blank')
   if (!w) {
     alert('打印窗口被浏览器拦截，请允许弹窗后重试。')
     return
   }
   w.document.open()
-  w.document.write(fullHtml(base, renderToHtmlBody(src)))
+  w.document.write(html)
   w.document.close()
   setTimeout(() => {
     w.focus()

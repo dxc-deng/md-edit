@@ -1,6 +1,7 @@
 import { Decoration } from '@codemirror/view'
 import { BulletWidget, CheckboxWidget } from './widgets'
 import { HRWidget } from './widgets'
+import { TableWidget, parseTableSource } from './tableWidget'
 import type { DecorationsBuilder } from './builder'
 import type { SyntaxNodeRef } from '@lezer/common'
 
@@ -22,6 +23,9 @@ export function buildBlockDecorations(b: DecorationsBuilder): void {
     from: b.from,
     to: b.to,
     enter(node) {
+      // Regions replaced wholesale by the StateField side (tables, block math,
+      // HR, setext underline) must not receive overlapping plugin decorations.
+      if (b.inReplaced(node.from)) return false
       const atx = ATX_RE.exec(node.name)
       if (atx) {
         b.lineRange(node.from, node.to, `md-h${atx[1]}`)
@@ -102,8 +106,24 @@ export function buildBlockReplacements(b: DecorationsBuilder): void {
           }
           return
         }
+        case 'Table':
+          handleTable(b, node)
+          return
       }
     },
+  })
+}
+
+function handleTable(b: DecorationsBuilder, node: SyntaxNodeRef): void {
+  const first = b.doc.lineAt(node.from)
+  const last = b.doc.lineAt(node.to)
+  if (b.touches(first.from, last.to)) return
+  const source = b.doc.sliceString(first.from, last.to)
+  const data = parseTableSource(source)
+  if (!data) return
+  b.replace(first.from, last.to, {
+    widget: new TableWidget(first.from, source, data),
+    block: true,
   })
 }
 

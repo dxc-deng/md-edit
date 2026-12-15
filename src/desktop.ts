@@ -1,0 +1,101 @@
+/**
+ * Tauri 桌面桥接层。
+ *
+ * 只有在 `isTauri()` 为 true 时才应调用这里的函数；纯浏览器环境下这些模块
+ * 只是被导入，调用前不会触碰 `window.__TAURI_INTERNALS__`。
+ */
+import { convertFileSrc, invoke } from '@tauri-apps/api/core'
+import { listen, type UnlistenFn } from '@tauri-apps/api/event'
+import { getCurrentWindow } from '@tauri-apps/api/window'
+import { open as openDialog, save as saveDialog } from '@tauri-apps/plugin-dialog'
+
+export function isTauri(): boolean {
+  return typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window
+}
+
+export interface FileFilter {
+  name: string
+  extensions: string[]
+}
+
+export const MARKDOWN_FILTERS: FileFilter[] = [
+  { name: 'Markdown', extensions: ['md', 'markdown', 'mdx', 'txt'] },
+]
+
+/** 原生打开对话框，返回选中文件的绝对路径（取消返回 null）。 */
+export async function pickOpenPath(): Promise<string | null> {
+  const selected = await openDialog({
+    multiple: false,
+    directory: false,
+    filters: MARKDOWN_FILTERS,
+  })
+  return typeof selected === 'string' ? selected : null
+}
+
+/** 原生保存对话框，返回目标绝对路径（取消返回 null）。 */
+export async function pickSavePath(
+  defaultPath: string,
+  filters: FileFilter[] = [{ name: 'Markdown', extensions: ['md'] }],
+): Promise<string | null> {
+  const selected = await saveDialog({ defaultPath, filters })
+  return typeof selected === 'string' ? selected : null
+}
+
+/** 程序启动时携带的文件路径（文件关联 / 命令行参数）。 */
+export function initialFile(): Promise<string | null> {
+  return invoke<string | null>('initial_file')
+}
+
+/** 已运行实例收到第二个实例传来的文件路径（单实例转发）。 */
+export function onOpenFile(cb: (path: string) => void): Promise<UnlistenFn> {
+  return listen<string>('open-file', (event) => cb(event.payload))
+}
+
+export function readTextFile(path: string): Promise<string> {
+  return invoke<string>('read_text_file', { path })
+}
+
+export function writeTextFile(path: string, contents: string): Promise<void> {
+  return invoke<void>('write_text_file', { path, contents })
+}
+
+function bytesToBase64(bytes: Uint8Array): string {
+  let binary = ''
+  const chunk = 0x8000
+  for (let i = 0; i < bytes.length; i += chunk) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + chunk))
+  }
+  return btoa(binary)
+}
+
+export function writeBinaryFile(path: string, data: Uint8Array): Promise<void> {
+  return invoke<void>('write_binary_file', { path, dataBase64: bytesToBase64(data) })
+}
+
+/** 把导出 HTML 写入临时目录，返回绝对路径。 */
+export function writeTempHtml(html: string): Promise<string> {
+  return invoke<string>('write_temp_html', { html })
+}
+
+/** 用系统默认程序打开文件（PDF 导出时交给默认浏览器打印）。 */
+export function openInDefaultApp(path: string): Promise<void> {
+  return invoke<void>('open_in_default_app', { path })
+}
+
+export function setWindowTitle(title: string): Promise<void> {
+  return getCurrentWindow().setTitle(title)
+}
+
+/** 把本地绝对路径转成 WebView 可加载的 asset 协议 URL（需启用 assetProtocol）。 */
+export function assetUrl(absPath: string): string {
+  return convertFileSrc(absPath)
+}
+
+/**
+ * 拦截窗口关闭请求：`allowClose()` 返回 false 时保持窗口打开（用于未保存确认）。
+ */
+export function onWindowCloseRequested(allowClose: () => boolean): Promise<UnlistenFn> {
+  return getCurrentWindow().onCloseRequested((event) => {
+    if (!allowClose()) event.preventDefault()
+  })
+}

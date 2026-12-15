@@ -34,10 +34,12 @@ function buildDecorations(view: EditorView): DecorationSet {
     },
   })
 
-  // Skip the regions the StateField side already renders as block math.
-  b.blockMathRanges = state.field(mdBlockDecorations).blockMathRanges
+  // Skip the regions the StateField side already renders as block widgets.
+  const field = state.field(mdBlockDecorations)
+  b.blockMathRanges = field.blockMathRanges
+  b.replacedRanges = field.replacedRanges
 
-  buildInlineMathDecorations(b, b.blockMathRanges)
+  buildInlineMathDecorations(b, b.replacedRanges)
   buildInlineDecorations(b)
   buildBlockDecorations(b)
 
@@ -59,10 +61,7 @@ class MdDecorationsPlugin {
       try {
         this.decorations = buildDecorations(update.view)
       } catch (e) {
-        // 探针（临时）：装饰构建异常不能让 CM 销毁整个插件
-        ;(globalThis as Record<string, unknown>).__decoErr = String(
-          (e as Error)?.stack || e,
-        )
+        // 装饰构建异常不能让 CM 销毁整个插件
         console.error('[md-edit] decoration build failed:', e)
       }
     }
