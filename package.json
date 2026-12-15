@@ -1,7 +1,7 @@
 {
   "name": "md-edit",
   "private": true,
-  "version": "0.8.0",
+  "version": "0.8.1",
   "description": "A Typora-style WYSIWYG markdown editor built on CodeMirror 6",
   "license": "MIT",
   "type": "module",

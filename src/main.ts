@@ -727,7 +727,7 @@ function toggleSidebar(): void {
 
 // ---------- export menu / 最近文件 ----------
 
-const exportWrap = document.querySelector('.export-wrap') as HTMLElement
+const exportWrap = $('export-wrap') as HTMLElement
 const exportBtn = $('btn-export')
 const openWrap = $('open-wrap') as HTMLElement
 const openBtn = $('btn-open')

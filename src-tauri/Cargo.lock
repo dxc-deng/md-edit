@@ -1940,7 +1940,7 @@ dependencies = [
 
 [[package]]
 name = "md-edit-desktop"
-version = "0.8.0"
+version = "0.8.1"
 dependencies = [
  "base64 0.22.1",
  "serde",
