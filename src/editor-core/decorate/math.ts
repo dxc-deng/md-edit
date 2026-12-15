@@ -20,6 +20,7 @@ export function buildBlockMathDecorations(b: DecorationsBuilder): void {
   for (let n = firstLine; n <= lastLine; n++) {
     const line = b.doc.line(n)
     if (b.inCode(line.from)) continue
+    if (b.inReplaced(line.from)) continue
 
     const oneline = BLOCK_ONELINE.exec(line.text)
     if (oneline) {

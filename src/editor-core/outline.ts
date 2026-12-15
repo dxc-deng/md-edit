@@ -1,5 +1,6 @@
 import type { EditorState } from '@codemirror/state'
 import { syntaxTree } from '@codemirror/language'
+import { detectFrontMatter } from './decorate/frontMatterWidget'
 
 export interface Heading {
   level: number
@@ -11,10 +12,13 @@ export interface Heading {
 /** Extract the heading outline (ATX + Setext) from the current syntax tree. */
 export function getOutline(state: EditorState): Heading[] {
   const out: Heading[] = []
+  const frontMatter = detectFrontMatter(state)
+  const inFrontMatter = (pos: number): boolean => !!frontMatter && pos >= frontMatter.from && pos < frontMatter.to
   syntaxTree(state).iterate({
     from: 0,
     to: state.doc.length,
     enter(node) {
+      if (inFrontMatter(node.from)) return
       const atx = /^ATXHeading([1-6])$/.exec(node.name)
       if (atx) {
         const mark = node.node.getChild('HeaderMark')

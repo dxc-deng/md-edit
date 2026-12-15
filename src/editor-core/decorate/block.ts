@@ -3,6 +3,7 @@ import { BulletWidget, CheckboxWidget } from './widgets'
 import { HRWidget } from './widgets'
 import { TableWidget, parseTableSource } from './tableWidget'
 import { MermaidWidget, isMermaidInfo } from './mermaidWidget'
+import { FrontMatterWidget, detectFrontMatter } from './frontMatterWidget'
 import type { DecorationsBuilder } from './builder'
 import type { SyntaxNodeRef } from '@lezer/common'
 
@@ -24,8 +25,11 @@ export function buildBlockDecorations(b: DecorationsBuilder): void {
     from: b.from,
     to: b.to,
     enter(node) {
+      // 容器节点（如从 0 开始的 Document）起点可能正好在替换区域起点上，
+      // 不能因此跳过整棵子树；只剪枝真正位于被替换块内部的节点。
+      if (node.name === 'Document') return
       // Regions replaced wholesale by the StateField side (tables, block math,
-      // HR, setext underline) must not receive overlapping plugin decorations.
+      // HR, setext underline, front matter) must not receive plugin decorations.
       if (b.inReplaced(node.from)) return false
       const atx = ATX_RE.exec(node.name)
       if (atx) {
@@ -101,6 +105,7 @@ export function buildBlockReplacements(b: DecorationsBuilder): void {
           handleHorizontalRule(b, node)
           return
         case 'HeaderMark': {
+          if (b.inReplaced(node.from)) return
           const parent = node.node.parent
           if (parent && parent.name.startsWith('SetextHeading')) {
             handleSetextUnderline(b, node, parent)
@@ -118,7 +123,20 @@ export function buildBlockReplacements(b: DecorationsBuilder): void {
   })
 }
 
+/** 文档开头的 YAML front matter：光标移开时渲染为元数据卡片。 */
+export function buildFrontMatterDecorations(b: DecorationsBuilder): void {
+  const fm = detectFrontMatter(b.state)
+  if (!fm) return
+  if (b.touches(fm.from, fm.to)) return
+  if (!fm.body.trim()) return
+  b.replace(fm.from, fm.to, {
+    widget: new FrontMatterWidget(fm.from, fm.to, fm.body),
+    block: true,
+  })
+}
+
 function handleFencedCode(b: DecorationsBuilder, node: SyntaxNodeRef): void {
+  if (b.inReplaced(node.from)) return
   const infoNode = node.node.getChild('CodeInfo')
   if (!infoNode) return
   const info = b.doc.sliceString(infoNode.from, infoNode.to)
@@ -136,6 +154,7 @@ function handleFencedCode(b: DecorationsBuilder, node: SyntaxNodeRef): void {
 }
 
 function handleTable(b: DecorationsBuilder, node: SyntaxNodeRef): void {
+  if (b.inReplaced(node.from)) return
   const first = b.doc.lineAt(node.from)
   const last = b.doc.lineAt(node.to)
   if (b.touches(first.from, last.to)) return
@@ -196,6 +215,7 @@ function handleTaskMarker(b: DecorationsBuilder, node: SyntaxNodeRef): void {
 }
 
 function handleHorizontalRule(b: DecorationsBuilder, node: SyntaxNodeRef): void {
+  if (b.inReplaced(node.from)) return
   const line = b.doc.lineAt(node.from)
   if (!b.lineTouched(line)) {
     b.replace(line.from, line.to, { widget: new HRWidget(line.from), block: true })

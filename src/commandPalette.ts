@@ -33,7 +33,12 @@ export class CommandPalette {
 
   constructor(
     private readonly getCommands: () => Command[],
-    private readonly options: { onClose?: () => void } = {},
+    private readonly options: {
+      onClose?: () => void
+      placeholder?: string
+      emptyText?: string
+      ariaLabel?: string
+    } = {},
   ) {}
 
   get isOpen(): boolean {
@@ -56,12 +61,12 @@ export class CommandPalette {
     palette.className = 'md-palette'
     palette.setAttribute('role', 'dialog')
     palette.setAttribute('aria-modal', 'true')
-    palette.setAttribute('aria-label', '命令面板')
+    palette.setAttribute('aria-label', this.options.ariaLabel ?? '命令面板')
 
     const input = document.createElement('input')
     input.className = 'md-palette-input'
     input.type = 'text'
-    input.placeholder = '输入命令名称或关键词…'
+    input.placeholder = this.options.placeholder ?? '输入命令名称或关键词…'
     input.id = 'md-palette-input'
     input.autocomplete = 'off'
     input.spellcheck = false
@@ -186,7 +191,7 @@ export class CommandPalette {
     if (!this.results.length) {
       const empty = document.createElement('div')
       empty.className = 'md-palette-empty'
-      empty.textContent = '没有匹配的命令'
+      empty.textContent = this.options.emptyText ?? '没有匹配的命令'
       list.appendChild(empty)
       this.input.removeAttribute('aria-activedescendant')
       return

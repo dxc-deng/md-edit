@@ -825,6 +825,7 @@ const palette = new CommandPalette(
     // 文件
     { id: 'file.new', title: '新建文件', category: '文件', shortcut: 'Ctrl+Alt+N', keywords: 'new xinjian', run: newFile },
     { id: 'file.open', title: '打开文件…', category: '文件', shortcut: 'Ctrl+O', keywords: 'open dakai', run: () => void openFile() },
+    { id: 'file.quick-open', title: '快速打开最近文件…', category: '文件', shortcut: 'Ctrl+P', keywords: 'quick open recent kuaijie dakai zuijin', run: () => void openQuickOpen() },
     { id: 'file.save', title: '保存', category: '文件', shortcut: 'Ctrl+S', keywords: 'save baocun', run: () => void save() },
     { id: 'file.save-as', title: '另存为…', category: '文件', shortcut: 'Ctrl+Shift+S', keywords: 'save as lingcunwei', run: () => void saveAs() },
     // 标签页
@@ -868,6 +869,29 @@ const palette = new CommandPalette(
   { onClose: () => editor.focus() },
 )
 ;(window as unknown as Record<string, unknown>).__mdPalette = palette
+
+// ---------- 快速打开最近文件（Ctrl+P） ----------
+
+let quickOpenCommands: Command[] = []
+const quickOpen = new CommandPalette(() => quickOpenCommands, {
+  placeholder: '输入文件名搜索最近文件…',
+  emptyText: '暂无最近文件，请先按 Ctrl+O 打开文件',
+  ariaLabel: '快速打开',
+  onClose: () => editor.focus(),
+})
+;(window as unknown as Record<string, unknown>).__mdQuickOpen = quickOpen
+
+async function openQuickOpen(): Promise<void> {
+  const recents = await getRecents()
+  quickOpenCommands = recents.map((entry) => ({
+    id: `recent:${entry.id}`,
+    title: entry.name,
+    category: '最近文件',
+    keywords: entry.path ?? entry.name,
+    run: () => void openRecent(entry),
+  }))
+  quickOpen.open()
+}
 ;(window as unknown as Record<string, unknown>).__mdTabs = {
   list: () => tabs,
   activeId: () => activeTabId,
@@ -949,6 +973,12 @@ window.addEventListener('keydown', (e) => {
   if ((e.key === '?' || (e.key === '/' && e.shiftKey)) && !e.altKey) {
     e.preventDefault()
     openShortcuts()
+    return
+  }
+  if (key === 'p' && !e.shiftKey && !e.altKey) {
+    e.preventDefault()
+    if (quickOpen.isOpen) quickOpen.close()
+    else void openQuickOpen()
     return
   }
   if (key === 't' && !e.shiftKey && !e.altKey) {

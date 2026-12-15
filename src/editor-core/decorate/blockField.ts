@@ -4,7 +4,7 @@ import { StateEffect, StateField } from '@codemirror/state'
 import type { EditorState } from '@codemirror/state'
 import { syntaxTree } from '@codemirror/language'
 import { DecorationsBuilder, type SpanRange } from './builder'
-import { buildBlockReplacements } from './block'
+import { buildBlockReplacements, buildFrontMatterDecorations } from './block'
 import { buildBlockMathDecorations } from './math'
 
 export interface BlockDecorationData {
@@ -30,6 +30,7 @@ function buildBlockData(state: EditorState): BlockDecorationData {
       }
     },
   })
+  buildFrontMatterDecorations(b)
   buildBlockMathDecorations(b)
   buildBlockReplacements(b)
   return {

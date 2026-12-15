@@ -8,6 +8,8 @@
 - KaTeX 公式（行内 `$…$` 与块级 `$$…$$`）、GFM 任务列表、代码高亮
 - **表格渲染与网格编辑**：光标移开时 GFM 表格渲染为 HTML 表格（表头、对齐、斑马纹；单元格支持加粗/斜体/行内代码/链接/公式/图片）；**点击单元格原地编辑**，Tab / Shift+Tab 切换单元格（末尾自动加行）、Enter / Shift+Enter 上下移动，表格下方工具条可增删行列或切回源码，失焦时自动序列化回 GFM 源码
 - **Mermaid 图表**：```` ```mermaid ```` 代码块在光标移开时渲染为 SVG 图表（Mermaid 懒加载、明暗主题自适应），点击图表回到源码，语法错误展示错误信息
+- **YAML front matter**：文档开头的 `--- … ---` 元数据块在光标移开时渲染为「YAML 元数据」卡片（不进入大纲、不误判为标题），点击卡片回到源码编辑
+- **快速打开最近文件（Ctrl+P）**：搜索并打开最近文件列表；命令面板中亦可使用
 - **Ctrl+点击链接**：在系统默认浏览器中打开文档里的链接（仅允许 http/https/mailto/tel）
 - **多文件标签页**：Ctrl+T 新建、Ctrl+W 关闭、Ctrl+Tab / Ctrl+Shift+Tab 切换，标签显示未保存圆点；每个标签保留内容、光标与滚动位置；重复打开同一文件自动切到已有标签
 - 大纲侧栏、明暗主题、源码模式（Ctrl+/）、查找替换（Ctrl+F）
@@ -66,6 +68,7 @@ node scripts/gen-latest-json.mjs                # 生成 target/release/latest.j
 | Ctrl+Shift+/ | 快捷键速查 |
 | Ctrl+S / Ctrl+Shift+S | 保存 / 另存为 |
 | Ctrl+O | 打开文件 |
+| Ctrl+P | 快速打开最近文件 |
 | Ctrl+Alt+N | 新建文件（新标签页） |
 | Ctrl+T / Ctrl+W | 新建标签页 / 关闭当前标签页 |
 | Ctrl+Tab / Ctrl+Shift+Tab | 下一个 / 上一个标签页 |
@@ -105,7 +108,7 @@ demo/                  # 全语法演示文档
 1. markdown 源文本存于 CodeMirror `EditorState`，永远不被改写
 2. `@lezer/markdown` 增量解析出语法树
 3. **行内装饰**（ViewPlugin，视口范围）：隐藏 `**`、`~~`、反引号、链接括号并给正文加样式；图片 / 行内公式以 Widget 呈现
-4. **块级替换装饰**（StateField，全文档）：CodeMirror 规定 block 级替换只能由 StateField 提供——水平分割线、Setext 下划线、块级公式、**GFM 表格**（可交互网格）与 **Mermaid 图表**在此渲染
+4. **块级替换装饰**（StateField，全文档）：CodeMirror 规定 block 级替换只能由 StateField 提供——水平分割线、Setext 下划线、块级公式、**GFM 表格**（可交互网格）、**Mermaid 图表**与 **YAML front matter** 在此渲染
 5. **光标显隐规则**（`decorate/reveal.ts`）：选区与语法节点区间相交（含端点）即显示原文语法，否则隐藏——这是 Typora 手感的核心
 6. **替换区域守卫**：StateField 侧产出 `replacedRanges`，插件侧跳过其中所有行内/块级装饰，避免与块级 Widget 重叠
 7. **IME 保护**：输入法组合输入期间冻结装饰重建，避免打断中文输入

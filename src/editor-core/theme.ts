@@ -190,6 +190,30 @@ export const mdTheme = EditorView.theme({
     color: 'var(--md-fg)',
     borderColor: 'var(--md-muted)',
   },
+  // YAML front matter 卡片
+  '.md-frontmatter-widget': {
+    display: 'block',
+    padding: '10px 14px',
+    backgroundColor: 'var(--md-code-bg)',
+    border: '1px solid var(--md-border)',
+    borderRadius: '8px',
+    cursor: 'pointer',
+    overflowX: 'auto',
+  },
+  '.md-frontmatter-label': {
+    fontSize: '0.7em',
+    letterSpacing: '0.08em',
+    color: 'var(--md-muted)',
+    marginBottom: '4px',
+  },
+  '.md-frontmatter-body': {
+    margin: '0',
+    fontFamily: 'var(--md-font-mono)',
+    fontSize: '0.85em',
+    lineHeight: '1.6',
+    whiteSpace: 'pre-wrap',
+    color: 'var(--md-fg)',
+  },
   // Mermaid 图表
   '.md-mermaid-widget': {
     display: 'block',

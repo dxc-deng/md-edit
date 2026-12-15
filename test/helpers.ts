@@ -5,7 +5,11 @@ import { ensureSyntaxTree, syntaxTree } from '@codemirror/language'
 import type { Tree } from '@lezer/common'
 import { markdownSupport } from '../src/editor-core/language'
 import { DecorationsBuilder } from '../src/editor-core/decorate/builder'
-import { buildBlockDecorations, buildBlockReplacements } from '../src/editor-core/decorate/block'
+import {
+  buildBlockDecorations,
+  buildBlockReplacements,
+  buildFrontMatterDecorations,
+} from '../src/editor-core/decorate/block'
 import { buildInlineDecorations } from '../src/editor-core/decorate/inline'
 import { buildBlockMathDecorations, buildInlineMathDecorations } from '../src/editor-core/decorate/math'
 
@@ -52,6 +56,7 @@ export function buildAll(state: EditorState): DecorationSet {
   // StateField 侧
   const field = new DecorationsBuilder(state, tree, 0, state.doc.length, {} as EditorView)
   collectCodeRanges(field, state)
+  buildFrontMatterDecorations(field)
   buildBlockMathDecorations(field)
   buildBlockReplacements(field)
 

@@ -112,6 +112,7 @@ export const SHORTCUT_GROUPS: ShortcutGroup[] = [
     title: '文件',
     items: [
       { keys: 'Ctrl+O', desc: '打开文件' },
+      { keys: 'Ctrl+P', desc: '快速打开最近文件' },
       { keys: 'Ctrl+S', desc: '保存' },
       { keys: 'Ctrl+Shift+S', desc: '另存为' },
       { keys: 'Ctrl+Alt+N', desc: '新建文件' },

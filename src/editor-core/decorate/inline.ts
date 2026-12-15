@@ -15,8 +15,11 @@ export function buildInlineDecorations(b: DecorationsBuilder): void {
     from: b.from,
     to: b.to,
     enter(node) {
-      // Inside a rendered block (math block, table, …) everything is replaced
-      // wholesale by the StateField side — skip the whole subtree.
+      // Container root (Document) may start at 0 inside a replaced region
+      // (e.g. front matter at doc start) — never prune the whole subtree.
+      if (node.name === 'Document') return
+      // Inside a rendered block (math block, table, front matter, …) everything
+      // is replaced wholesale by the StateField side — skip the whole subtree.
       if (b.inReplaced(node.from)) return false
       switch (node.name) {
         case 'StrongEmphasis':
