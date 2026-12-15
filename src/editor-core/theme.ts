@@ -15,8 +15,8 @@ export const mdTheme = EditorView.theme({
     color: 'var(--md-fg)',
   },
   '.cm-scroller': {
-    fontFamily: 'var(--md-font-text)',
-    lineHeight: '1.8',
+    fontFamily: 'var(--md-editor-font, var(--md-font-text))',
+    lineHeight: 'var(--md-editor-line-height, 1.8)',
     overflow: 'auto',
   },
   '.cm-content': {

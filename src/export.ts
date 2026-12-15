@@ -170,23 +170,27 @@ function exportFileName(name: string): string {
   return (name.replace(/\.(md|markdown|mdx|txt)$/i, '') || 'document') + '.html'
 }
 
-export async function exportHtmlFile(name: string, src: string): Promise<void> {
+/** 导出 HTML 文件；桌面端返回保存路径（取消返回 null），浏览器端触发下载并返回文件名。 */
+export async function exportHtmlFile(name: string, src: string): Promise<string | null> {
   if (isTauri()) {
     try {
       const picked = await pickSavePath(exportFileName(name), [{ name: 'HTML', extensions: ['html'] }])
-      if (!picked) return
+      if (!picked) return null
       const path = /\.[^\\/]+$/.test(picked) ? picked : `${picked}.html`
       await writeTextFile(path, await buildExportHtml(name, src))
+      return path
     } catch (e) {
       console.error('[md-edit] export html failed:', e)
       window.alert(`导出 HTML 失败：${String((e as Error)?.message ?? e)}`)
+      return null
     }
-    return
   }
   downloadFile(exportFileName(name), 'text/html;charset=utf-8', await buildExportHtml(name, src))
+  return exportFileName(name)
 }
 
-export async function printPdf(name: string, src: string): Promise<void> {
+/** 导出 PDF（打印页）；桌面端写入临时 HTML 并用默认浏览器打开，返回临时文件路径。 */
+export async function printPdf(name: string, src: string): Promise<string | null> {
   const html = await buildExportHtml(name, src)
 
   // 桌面端：写入临时 HTML 并交给默认浏览器，在浏览器打印对话框里「另存为 PDF」。
@@ -194,17 +198,18 @@ export async function printPdf(name: string, src: string): Promise<void> {
     try {
       const path = await writeTempHtml(html)
       await openInDefaultApp(path)
+      return path
     } catch (e) {
       console.error('[md-edit] export pdf failed:', e)
       window.alert(`导出 PDF 失败：${String((e as Error)?.message ?? e)}`)
+      return null
     }
-    return
   }
 
   const w = window.open('', '_blank')
   if (!w) {
     alert('打印窗口被浏览器拦截，请允许弹窗后重试。')
-    return
+    return null
   }
   w.document.open()
   w.document.write(html)
@@ -213,4 +218,5 @@ export async function printPdf(name: string, src: string): Promise<void> {
     w.focus()
     w.print()
   }, 400)
+  return null
 }

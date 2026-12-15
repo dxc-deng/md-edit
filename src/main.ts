@@ -1,3 +1,5 @@
+import { undo, redo } from '@codemirror/commands'
+import { openSearchPanel } from '@codemirror/search'
 import { MdEditor, getOutline, setImageSrcResolver, type Heading } from './editor-core'
 import {
   openFileViaPicker,
@@ -21,7 +23,11 @@ import {
   checkUpdater,
   relaunchApp,
   type UpdaterUpdate,
+  onMenuEvent,
+  closeWindow,
+  pandocInfo,
 } from './desktop'
+import { PANDOC_EXPORT_FORMATS, exportWithPandoc, pickPandocImport } from './pandoc'
 import { buildExportHtml, exportHtmlFile, printPdf } from './export'
 import { CommandPalette, type Command } from './commandPalette'
 import {
@@ -160,6 +166,114 @@ try {
 ;(window as unknown as { __mdEditor: MdEditor }).__mdEditor = editor
 ;(window as unknown as Record<string, unknown>).__mdBuildExport = () =>
   buildExportHtml(fileName, editor.getMarkdown())
+
+// 拼写检查设置（即时生效）
+editor.view.contentDOM.spellcheck = getSettings().spellcheck
+document.addEventListener('md-settings-change', () => {
+  editor.view.contentDOM.spellcheck = getSettings().spellcheck
+})
+
+// ---------- 轻提示（导出等操作反馈） ----------
+
+let toastEl: HTMLElement | null = null
+let toastTimer: number | undefined
+function showToast(message: string, duration = 2800): void {
+  if (!toastEl) {
+    toastEl = document.createElement('div')
+    toastEl.className = 'md-toast'
+    toastEl.setAttribute('role', 'status')
+    document.body.appendChild(toastEl)
+  }
+  toastEl.textContent = message
+  toastEl.classList.add('show')
+  clearTimeout(toastTimer)
+  toastTimer = window.setTimeout(() => toastEl?.classList.remove('show'), duration)
+}
+
+function exportHtmlWithFeedback(): void {
+  const name = fileName
+  void exportHtmlFile(name, editor.getMarkdown())
+    .then((saved) => {
+      if (saved) showToast(`已导出 HTML：${saved}`)
+    })
+    .catch((e) => {
+      console.error('[md-edit] export html failed:', e)
+      showToast('导出 HTML 失败')
+    })
+}
+
+function exportPdfWithFeedback(): void {
+  const name = fileName
+  void printPdf(name, editor.getMarkdown())
+    .then((printed) => {
+      if (printed) showToast('已生成打印页并在默认浏览器打开，可在打印对话框中另存为 PDF', 3600)
+    })
+    .catch((e) => {
+      console.error('[md-edit] export pdf failed:', e)
+      showToast('导出 PDF 失败')
+    })
+}
+
+// ---------- Pandoc 文档转换 ----------
+
+async function ensurePandoc(): Promise<boolean> {
+  try {
+    const info = await pandocInfo()
+    if (info.available) return true
+  } catch (e) {
+    console.warn('[md-edit] pandoc check failed:', e)
+  }
+  window.alert(
+    '未检测到 Pandoc。\n\n请先安装 Pandoc（https://pandoc.org/installing.html），安装后重试。',
+  )
+  return false
+}
+
+async function exportPandocWithFeedback(formatId: string): Promise<void> {
+  if (!isTauri()) {
+    window.alert('Pandoc 转换仅在桌面端可用。')
+    return
+  }
+  if (!(await ensurePandoc())) return
+  try {
+    const base = fileName.replace(/\.(md|markdown|mdx|txt)$/i, '') || 'document'
+    const saved = await exportWithPandoc(editor.getMarkdown(), base, formatId, base)
+    if (saved) showToast(`已导出：${saved}`)
+  } catch (e) {
+    console.error('[md-edit] pandoc export failed:', e)
+    window.alert(`Pandoc 导出失败：${String((e as Error)?.message ?? e)}`)
+  }
+}
+
+async function importPandocWithFeedback(): Promise<void> {
+  if (!isTauri()) {
+    window.alert('Pandoc 转换仅在桌面端可用。')
+    return
+  }
+  if (!(await ensurePandoc())) return
+  try {
+    const imported = await pickPandocImport()
+    if (!imported) return
+    snapshotActiveTab()
+    const tab: TabState = {
+      id: `tab-${++tabSeq}`,
+      handle: null,
+      name: imported.name,
+      text: imported.text,
+      dirty: true,
+      anchor: 0,
+      head: 0,
+      scrollTop: 0,
+    }
+    tabs.push(tab)
+    applyActiveTab(tab)
+    markDirty()
+    showToast(`已导入并转换为 Markdown：${imported.name}`, 3200)
+  } catch (e) {
+    console.error('[md-edit] pandoc import failed:', e)
+    window.alert(`Pandoc 导入失败：${String((e as Error)?.message ?? e)}`)
+  }
+}
 
 // ---------- 图片粘贴 / 拖入本地化 ----------
 
@@ -636,12 +750,12 @@ exportBtn.addEventListener('click', () => {
 
 $('menu-export-html').addEventListener('click', () => {
   closeMenus()
-  void exportHtmlFile(fileName, editor.getMarkdown())
+  exportHtmlWithFeedback()
 })
 
 $('menu-export-pdf').addEventListener('click', () => {
   closeMenus()
-  void printPdf(fileName, editor.getMarkdown())
+  exportPdfWithFeedback()
 })
 
 // 最近文件
@@ -803,6 +917,7 @@ async function checkUpdates(): Promise<void> {
 /** 启动后后台自动检查更新（每天最多一次），有新版本时询问安装。 */
 async function checkUpdateInBackground(): Promise<void> {
   if (!isTauri()) return
+  if (!getSettings().autoUpdateCheck) return
   try {
     const last = Number(localStorage.getItem(UPDATE_CHECK_KEY) ?? 0)
     if (Date.now() - last < 24 * 60 * 60 * 1000) return
@@ -825,6 +940,7 @@ const palette = new CommandPalette(
     // 文件
     { id: 'file.new', title: '新建文件', category: '文件', shortcut: 'Ctrl+Alt+N', keywords: 'new xinjian', run: newFile },
     { id: 'file.open', title: '打开文件…', category: '文件', shortcut: 'Ctrl+O', keywords: 'open dakai', run: () => void openFile() },
+    { id: 'file.import-pandoc', title: '导入并转换为 Markdown…（Pandoc）', category: '文件', keywords: 'import pandoc docx word daoru zhuanhuan', run: () => void importPandocWithFeedback() },
     { id: 'file.quick-open', title: '快速打开最近文件…', category: '文件', shortcut: 'Ctrl+P', keywords: 'quick open recent kuaijie dakai zuijin', run: () => void openQuickOpen() },
     { id: 'file.save', title: '保存', category: '文件', shortcut: 'Ctrl+S', keywords: 'save baocun', run: () => void save() },
     { id: 'file.save-as', title: '另存为…', category: '文件', shortcut: 'Ctrl+Shift+S', keywords: 'save as lingcunwei', run: () => void saveAs() },
@@ -834,13 +950,22 @@ const palette = new CommandPalette(
     { id: 'tab.next', title: '下一个标签页', category: '标签页', shortcut: 'Ctrl+Tab', keywords: 'next tab xiayige biaoqianye', run: () => cycleTab(1) },
     { id: 'tab.prev', title: '上一个标签页', category: '标签页', shortcut: 'Ctrl+Shift+Tab', keywords: 'previous prev tab shangyige biaoqianye', run: () => cycleTab(-1) },
     // 导出
-    { id: 'export.html', title: '导出 HTML…', category: '导出', keywords: 'export html daochu', run: () => void exportHtmlFile(fileName, editor.getMarkdown()) },
-    { id: 'export.pdf', title: '导出 / 打印 PDF…', category: '导出', keywords: 'export pdf print daochu', run: () => void printPdf(fileName, editor.getMarkdown()) },
+    { id: 'export.html', title: '导出 HTML…', category: '导出', keywords: 'export html daochu', run: exportHtmlWithFeedback },
+    { id: 'export.pdf', title: '导出 PDF（打印）…', category: '导出', keywords: 'export pdf print daochu', run: exportPdfWithFeedback },
+    ...PANDOC_EXPORT_FORMATS.map(
+      (fmt): Command => ({
+        id: `export.pandoc.${fmt.id}`,
+        title: `导出 ${fmt.label}（Pandoc）`,
+        category: '导出',
+        keywords: `pandoc export ${fmt.id} daochu zhuanhuan`,
+        run: () => void exportPandocWithFeedback(fmt.id),
+      }),
+    ),
     // 视图
     { id: 'view.source', title: '切换源码模式', category: '视图', shortcut: 'Ctrl+/', keywords: 'source mode yuandaima', run: toggleSource },
     { id: 'view.outline', title: '切换大纲侧栏', category: '视图', keywords: 'outline sidebar dagang', run: toggleSidebar },
     { id: 'view.theme', title: '切换明暗主题', category: '视图', keywords: 'theme dark light zhuti', run: toggleTheme },
-    { id: 'view.settings', title: '打开设置…', category: '视图', shortcut: 'Ctrl+,', keywords: 'settings preferences shezhi', run: () => openSettingsPanel({ onClose: () => editor.focus() }) },
+    { id: 'view.settings', title: '打开设置…', category: '视图', shortcut: 'Ctrl+,', keywords: 'settings preferences shezhi', run: openSettings },
     { id: 'view.shortcuts', title: '快捷键速查…', category: '视图', shortcut: 'Ctrl+Shift+/', keywords: 'shortcuts keyboard kuaijiejian', run: () => openShortcutsPanel({ onClose: () => editor.focus() }) },
     // 格式
     { id: 'fmt.bold', title: '加粗', category: '格式', shortcut: 'Ctrl+B', keywords: 'bold strong jiacu', run: () => wrapInline(editor.view, '**') },
@@ -902,11 +1027,95 @@ async function openQuickOpen(): Promise<void> {
 }
 
 function openSettings(): void {
-  openSettingsPanel({ onClose: () => editor.focus() })
+  openSettingsPanel({
+    onClose: () => editor.focus(),
+    onCheckUpdates: () => void checkUpdates(),
+    onShortcuts: () => openShortcuts(),
+  })
 }
 
 function openShortcuts(): void {
   openShortcutsPanel({ onClose: () => editor.focus() })
+}
+
+// ---------- 原生菜单栏事件 ----------
+
+function quitApp(): void {
+  if (hasDirtyTabs() && !window.confirm('有未保存的修改，确定要退出吗？')) return
+  void closeWindow().catch((e) => console.error('[md-edit] close window failed:', e))
+}
+
+function handleMenuEvent(id: string): void {
+  if (id.startsWith('export.pandoc.')) {
+    void exportPandocWithFeedback(id.slice('export.pandoc.'.length))
+    return
+  }
+  switch (id) {
+    case 'file.new-tab':
+      newTab()
+      break
+    case 'file.open':
+      void openFile()
+      break
+    case 'file.import':
+      void importPandocWithFeedback()
+      break
+    case 'file.save':
+      void save()
+      break
+    case 'file.save-as':
+      void saveAs()
+      break
+    case 'file.close-tab':
+      closeTab(activeTabId)
+      break
+    case 'app.quit':
+      quitApp()
+      break
+    case 'edit.undo':
+      undo(editor.view)
+      editor.focus()
+      break
+    case 'edit.redo':
+      redo(editor.view)
+      editor.focus()
+      break
+    case 'edit.find':
+      openSearchPanel(editor.view)
+      break
+    case 'edit.palette':
+      palette.toggle()
+      break
+    case 'view.source':
+      toggleSource()
+      break
+    case 'view.outline':
+      toggleSidebar()
+      break
+    case 'view.theme':
+      toggleTheme()
+      break
+    case 'view.settings':
+      openSettings()
+      break
+    case 'view.shortcuts':
+      openShortcuts()
+      break
+    case 'export.html':
+      exportHtmlWithFeedback()
+      break
+    case 'export.pdf':
+      exportPdfWithFeedback()
+      break
+    case 'help.update':
+      void checkUpdates()
+      break
+    case 'help.about':
+      window.alert(
+        `md-edit v${__APP_VERSION__}\nTypora 风格的所见即所得 Markdown 编辑器\nhttps://github.com/dxc-deng/md-edit`,
+      )
+      break
+  }
 }
 
 // ---------- wiring ----------
@@ -1058,6 +1267,7 @@ async function initDesktop(): Promise<void> {
   try {
     // 先挂监听再查初始参数，避免第二个实例的通知与启动参数竞争。
     await onOpenFile((path) => void openPathFromDesktop(path))
+    await onMenuEvent(handleMenuEvent)
     await onWindowCloseRequested(() => {
       if (!hasDirtyTabs()) return true
       return window.confirm('有未保存的修改，确定要关闭吗？')

@@ -26,11 +26,11 @@ export const MARKDOWN_FILTERS: FileFilter[] = [
 ]
 
 /** 原生打开对话框，返回选中文件的绝对路径（取消返回 null）。 */
-export async function pickOpenPath(): Promise<string | null> {
+export async function pickOpenPath(filters: FileFilter[] = MARKDOWN_FILTERS): Promise<string | null> {
   const selected = await openDialog({
     multiple: false,
     directory: false,
-    filters: MARKDOWN_FILTERS,
+    filters,
   })
   return typeof selected === 'string' ? selected : null
 }
@@ -118,4 +118,44 @@ export function onWindowCloseRequested(allowClose: () => boolean): Promise<Unlis
   return getCurrentWindow().onCloseRequested((event) => {
     if (!allowClose()) event.preventDefault()
   })
+}
+
+/** 原生菜单栏事件（Rust 侧 on_menu_event 转发到 "menu" 事件）。 */
+export function onMenuEvent(cb: (id: string) => void): Promise<UnlistenFn> {
+  return listen<string>('menu', (event) => cb(event.payload))
+}
+
+/** 关闭当前窗口（菜单「退出」使用；是否已做未保存确认由调用方负责）。 */
+export function closeWindow(): Promise<void> {
+  return getCurrentWindow().destroy()
+}
+
+// ---------- Pandoc 文档转换 ----------
+
+export interface PandocInfo {
+  available: boolean
+  version: string | null
+  path: string | null
+}
+
+export function pandocInfo(): Promise<PandocInfo> {
+  return invoke<PandocInfo>('pandoc_info')
+}
+
+export function pandocExport(
+  markdown: string,
+  outputPath: string,
+  toFormat: string,
+  title?: string,
+): Promise<string> {
+  return invoke<string>('pandoc_export', {
+    markdown,
+    outputPath,
+    toFormat,
+    title: title ?? null,
+  })
+}
+
+export function pandocImport(inputPath: string): Promise<string> {
+  return invoke<string>('pandoc_import', { inputPath, fromFormat: null })
 }
