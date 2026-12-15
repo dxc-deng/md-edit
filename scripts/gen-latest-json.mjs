@@ -8,7 +8,8 @@ const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'))
 const version = pkg.version
 const tag = `v${version}`
-const releaseDir = join(root, 'src-tauri/target/release')
+const targetDir = process.env.CARGO_TARGET_DIR || join(root, 'src-tauri/target')
+const releaseDir = join(targetDir, 'release')
 const sigPath = join(releaseDir, 'bundle/nsis', `md-edit_${version}_x64-setup.exe.sig`)
 if (!existsSync(sigPath)) {
   console.error(`未找到签名文件：${sigPath}\n请先设置 TAURI_SIGNING_PRIVATE_KEY 与 TAURI_SIGNING_PRIVATE_KEY_PASSWORD 并执行 npx tauri build`)

@@ -63,6 +63,27 @@ describe('wrapTransactionSpec（三态智能包裹）', () => {
     const after = applyWrap(s2, '*')
     expect(after.doc.toString()).toBe('*aa* *bb*')
   })
+
+  it('粗体文本内按斜体 → 变为粗斜体 ***…***，再按一次回到粗体', () => {
+    const bold = makeState('**dsad**', 2, 6)
+    const bi = applyWrap(bold, '*')
+    expect(bi.doc.toString()).toBe('***dsad***')
+    const back = applyWrap(bi, '*')
+    expect(back.doc.toString()).toBe('**dsad**')
+  })
+
+  it('斜体文本内按粗体 → 变为粗斜体，再按一次回到斜体', () => {
+    const italic = makeState('*dsad*', 1, 5)
+    const bi = applyWrap(italic, '**')
+    expect(bi.doc.toString()).toBe('***dsad***')
+    const back = applyWrap(bi, '**')
+    expect(back.doc.toString()).toBe('*dsad*')
+  })
+
+  it('选中带粗体标记的整段再按斜体 → 保留粗体并叠加斜体', () => {
+    const bold = makeState('**dsad**', 0, 8)
+    expect(applyWrap(bold, '*').doc.toString()).toBe('***dsad***')
+  })
 })
 
 describe('isWrappedBy / isInsideLink（工具条选中态判定）', () => {
@@ -79,6 +100,24 @@ describe('isWrappedBy / isInsideLink（工具条选中态判定）', () => {
   it('空选区 → false（不显示选中态）', () => {
     const s = makeState('a **b** c', 4)
     expect(isWrappedBy(fakeView(s), '**')).toBe(false)
+  })
+
+  it('粗体内侧只判定粗体，不误判为斜体', () => {
+    const s = makeState('**dsad**', 2, 6)
+    expect(isWrappedBy(fakeView(s), '**')).toBe(true)
+    expect(isWrappedBy(fakeView(s), '*')).toBe(false)
+  })
+
+  it('斜体内侧只判定斜体，不误判为粗体', () => {
+    const s = makeState('*dsad*', 1, 5)
+    expect(isWrappedBy(fakeView(s), '*')).toBe(true)
+    expect(isWrappedBy(fakeView(s), '**')).toBe(false)
+  })
+
+  it('粗斜体内侧两者都判定为选中', () => {
+    const s = makeState('***dsad***', 3, 7)
+    expect(isWrappedBy(fakeView(s), '*')).toBe(true)
+    expect(isWrappedBy(fakeView(s), '**')).toBe(true)
   })
 
   it('链接内侧判定', () => {

@@ -1,8 +1,23 @@
 import { EditorSelection } from '@codemirror/state'
-import type { EditorState, TransactionSpec } from '@codemirror/state'
+import type { EditorState, Text, TransactionSpec } from '@codemirror/state'
 import type { EditorView, KeyBinding } from '@codemirror/view'
 import { indentMore, indentLess } from '@codemirror/commands'
 import { insertNewlineContinueMarkup, deleteMarkupBackward } from '@codemirror/lang-markdown'
+
+/** 统计紧邻 `pos` 一侧连续 `*` 的数量（用于区分 `*斜体*` 与 `**粗体**`）。 */
+function starRun(doc: Text, pos: number, dir: 1 | -1): number {
+  const win = 32
+  if (dir < 0) {
+    const s = doc.sliceString(Math.max(0, pos - win), pos)
+    let n = 0
+    for (let i = s.length - 1; i >= 0 && s[i] === '*'; i--) n++
+    return n
+  }
+  const s = doc.sliceString(pos, Math.min(doc.length, pos + win))
+  let n = 0
+  for (let i = 0; i < s.length && s[i] === '*'; i++) n++
+  return n
+}
 
 /**
  * 三态智能包裹的纯事务构建（不依赖 EditorView，供测试与 toggleWrap 共用）：
@@ -12,6 +27,39 @@ import { insertNewlineContinueMarkup, deleteMarkupBackward } from '@codemirror/l
 export function wrapTransactionSpec(state: EditorState, marker: string): TransactionSpec {
   return state.changeByRange((range) => {
     const doc = state.doc
+    const text = doc.sliceString(range.from, range.to)
+
+    if (marker === '*') {
+      // `*` 与 `**` 共享字符：按两侧连续星号数量判断斜体状态，
+      // 避免把 `**粗体**` 误判成斜体（以及把粗体误操作成斜体）。
+      const runBefore = starRun(doc, range.from, -1)
+      const runAfter = starRun(doc, range.to, 1)
+      const italicActive = runBefore % 2 === 1 && runAfter % 2 === 1
+      if (italicActive) {
+        return {
+          changes: [
+            { from: range.to, to: range.to + 1 },
+            { from: range.from - 1, to: range.from },
+          ],
+          range: EditorSelection.range(range.from - 1, range.to - 1),
+        }
+      }
+      const boldMarked = text.startsWith('**') && text.endsWith('**') && text.length >= 4
+      if (!boldMarked && text.length >= 2 && text.startsWith('*') && text.endsWith('*')) {
+        const inner = text.slice(1, text.length - 1)
+        return {
+          changes: { from: range.from, to: range.to, insert: inner },
+          range: EditorSelection.range(range.from, range.from + inner.length),
+        }
+      }
+      return {
+        changes: { from: range.from, to: range.to, insert: '*' + text + '*' },
+        range: range.empty
+          ? EditorSelection.cursor(range.from + 1)
+          : EditorSelection.range(range.from + 1, range.to + 1),
+      }
+    }
+
     const before = doc.sliceString(Math.max(0, range.from - marker.length), range.from)
     const after = doc.sliceString(range.to, Math.min(doc.length, range.to + marker.length))
     // 选区紧贴两侧标记（渲染态选中的是内层文字）→ 移除两侧标记 = 取消
@@ -24,7 +72,6 @@ export function wrapTransactionSpec(state: EditorState, marker: string): Transac
         range: EditorSelection.range(range.from - marker.length, range.to - marker.length),
       }
     }
-    const text = doc.sliceString(range.from, range.to)
     // 选区自带完整标记 → 剥离
     if (text.length >= marker.length * 2 && text.startsWith(marker) && text.endsWith(marker)) {
       const inner = text.slice(marker.length, text.length - marker.length)
@@ -54,6 +101,12 @@ export function isWrappedBy(view: EditorView, marker: string): boolean {
   const sel = view.state.selection.main
   if (sel.empty) return false
   const doc = view.state.doc
+  if (marker === '*' || marker === '**') {
+    const runBefore = starRun(doc, sel.from, -1)
+    const runAfter = starRun(doc, sel.to, 1)
+    if (marker === '*') return runBefore % 2 === 1 && runAfter % 2 === 1
+    return runBefore >= 2 && runAfter >= 2
+  }
   if (sel.from < marker.length) return false
   return (
     doc.sliceString(sel.from - marker.length, sel.from) === marker &&
