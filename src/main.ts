@@ -751,8 +751,11 @@ async function installUpdate(update: UpdaterUpdate): Promise<void> {
 
 function promptInstallUpdate(update: UpdaterUpdate): void {
   const notes = update.body ? `\n\n${update.body.slice(0, 300)}` : ''
+  const dirtyNote = hasDirtyTabs()
+    ? '\n\n⚠ 当前有未保存的修改，建议先取消并保存所有文档后再更新，否则重启会丢失未保存内容。'
+    : ''
   const ok = window.confirm(
-    `发现新版本 v${update.version}（当前 v${__APP_VERSION__}）。${notes}\n\n是否立即下载并安装？安装完成后应用会自动重启。`,
+    `发现新版本 v${update.version}（当前 v${__APP_VERSION__}）。${notes}${dirtyNote}\n\n是否立即下载并安装？安装完成后应用会自动重启。`,
   )
   if (ok) {
     void installUpdate(update)

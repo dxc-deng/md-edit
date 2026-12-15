@@ -1,6 +1,6 @@
 [package]
 name = "md-edit-desktop"
-version = "0.5.0"
+version = "0.5.1"
 description = "Typora 风格所见即所得 Markdown 编辑器（桌面版）"
 edition = "2021"
 license = "MIT"
