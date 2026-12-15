@@ -19,6 +19,24 @@ import {
   assetUrl,
 } from './desktop'
 import { buildExportHtml, exportHtmlFile, printPdf } from './export'
+import { CommandPalette, type Command } from './commandPalette'
+import {
+  applyHeading,
+  applyLinePrefix,
+  insertCodeBlock,
+  insertMathBlock,
+  insertRule,
+  insertTable,
+  wrapInline,
+} from './format'
+import {
+  applySettings,
+  applyTheme,
+  getSettings,
+  openSettingsPanel,
+  openShortcutsPanel,
+  toggleTheme,
+} from './settings'
 import { pushRecent, getRecents, removeRecent, type RecentEntry } from './recent'
 import { WELCOME_DOC } from './welcome'
 import './styles/app.css'
@@ -40,7 +58,6 @@ const statCursor = $('stat-cursor')
 const statSavedText = $('stat-saved-text')
 
 const DRAFT_KEY = 'md-editor:draft'
-const THEME_KEY = 'md-editor:theme'
 
 let fileHandle: MdFileHandle | null = null
 let fileName = '未命名.md'
@@ -58,18 +75,10 @@ if (isTauri()) {
   })
 }
 
-// ---------- theme ----------
-
-function isDark(): boolean {
-  return localStorage.getItem(THEME_KEY) === 'dark'
-}
-
-function applyTheme(): void {
-  // 主题类挂在 <html> 上：body 需要 :root 作用域里的令牌。
-  document.documentElement.classList.toggle('theme-dark', isDark())
-}
+// ---------- theme & settings ----------
 
 applyTheme()
+applySettings()
 
 // ---------- editor ----------
 
@@ -249,9 +258,10 @@ function scheduleDraft(text: string): void {
 let autosaveTimer: number | undefined
 function scheduleAutosave(text: string): void {
   if (!fileHandle) return
+  if (!getSettings().autosave) return
   clearTimeout(autosaveTimer)
   autosaveTimer = window.setTimeout(async () => {
-    if (!fileHandle) return
+    if (!fileHandle || !getSettings().autosave) return
     try {
       await saveToHandle(fileHandle, text)
       markSaved()
@@ -323,11 +333,6 @@ function newFile(): void {
 function toggleSource(): void {
   const on = editor.toggleSourceMode()
   $('btn-source').setAttribute('aria-pressed', on ? 'true' : 'false')
-}
-
-function toggleTheme(): void {
-  localStorage.setItem(THEME_KEY, isDark() ? 'light' : 'dark')
-  applyTheme()
 }
 
 function toggleSidebar(): void {
@@ -435,6 +440,71 @@ document.addEventListener('click', (e) => {
 
 void renderRecentMenu()
 
+// ---------- 命令面板 ----------
+
+function insertLink(): void {
+  const sel = editor.view.state.selection.main
+  const text = editor.view.state.doc.sliceString(sel.from, sel.to) || '链接文字'
+  const url = window.prompt('链接地址', 'https://')
+  if (!url) return
+  const insert = `[${text}](${url})`
+  editor.view.dispatch({
+    changes: { from: sel.from, to: sel.to, insert },
+    selection: { anchor: sel.from + insert.length },
+    scrollIntoView: true,
+  })
+  editor.focus()
+}
+
+const palette = new CommandPalette(
+  (): Command[] => [
+    // 文件
+    { id: 'file.new', title: '新建文件', category: '文件', shortcut: 'Ctrl+Alt+N', keywords: 'new xinjian', run: newFile },
+    { id: 'file.open', title: '打开文件…', category: '文件', shortcut: 'Ctrl+O', keywords: 'open dakai', run: () => void openFile() },
+    { id: 'file.save', title: '保存', category: '文件', shortcut: 'Ctrl+S', keywords: 'save baocun', run: () => void save() },
+    { id: 'file.save-as', title: '另存为…', category: '文件', shortcut: 'Ctrl+Shift+S', keywords: 'save as lingcunwei', run: () => void saveAs() },
+    // 导出
+    { id: 'export.html', title: '导出 HTML…', category: '导出', keywords: 'export html daochu', run: () => void exportHtmlFile(fileName, editor.getMarkdown()) },
+    { id: 'export.pdf', title: '导出 / 打印 PDF…', category: '导出', keywords: 'export pdf print daochu', run: () => void printPdf(fileName, editor.getMarkdown()) },
+    // 视图
+    { id: 'view.source', title: '切换源码模式', category: '视图', shortcut: 'Ctrl+/', keywords: 'source mode yuandaima', run: toggleSource },
+    { id: 'view.outline', title: '切换大纲侧栏', category: '视图', keywords: 'outline sidebar dagang', run: toggleSidebar },
+    { id: 'view.theme', title: '切换明暗主题', category: '视图', keywords: 'theme dark light zhuti', run: toggleTheme },
+    { id: 'view.settings', title: '打开设置…', category: '视图', shortcut: 'Ctrl+,', keywords: 'settings preferences shezhi', run: () => openSettingsPanel({ onClose: () => editor.focus() }) },
+    { id: 'view.shortcuts', title: '快捷键速查…', category: '视图', shortcut: 'Ctrl+Shift+/', keywords: 'shortcuts keyboard kuaijiejian', run: () => openShortcutsPanel({ onClose: () => editor.focus() }) },
+    // 格式
+    { id: 'fmt.bold', title: '加粗', category: '格式', shortcut: 'Ctrl+B', keywords: 'bold strong jiacu', run: () => wrapInline(editor.view, '**') },
+    { id: 'fmt.italic', title: '斜体', category: '格式', shortcut: 'Ctrl+I', keywords: 'italic em xieti', run: () => wrapInline(editor.view, '*') },
+    { id: 'fmt.strike', title: '删除线', category: '格式', keywords: 'strike delete shanchuxian', run: () => wrapInline(editor.view, '~~') },
+    { id: 'fmt.highlight', title: '强调高亮', category: '格式', keywords: 'highlight mark qiangdiao gaoliang', run: () => wrapInline(editor.view, '==') },
+    { id: 'fmt.code', title: '行内代码', category: '格式', keywords: 'inline code hangneidaima', run: () => wrapInline(editor.view, '`') },
+    { id: 'fmt.link', title: '插入链接', category: '格式', keywords: 'link lianjie', run: insertLink },
+    // 段落
+    { id: 'para.h1', title: '一级标题', category: '段落', keywords: 'heading h1 biaoti', run: () => applyHeading(editor.view, 1) },
+    { id: 'para.h2', title: '二级标题', category: '段落', keywords: 'heading h2 biaoti', run: () => applyHeading(editor.view, 2) },
+    { id: 'para.h3', title: '三级标题', category: '段落', keywords: 'heading h3 biaoti', run: () => applyHeading(editor.view, 3) },
+    { id: 'para.bullet', title: '无序列表', category: '段落', keywords: 'bullet list wuxu liebiao', run: () => applyLinePrefix(editor.view, 'bullet') },
+    { id: 'para.ordered', title: '有序列表', category: '段落', keywords: 'ordered number list youxu liebiao', run: () => applyLinePrefix(editor.view, 'ordered') },
+    { id: 'para.task', title: '任务列表', category: '段落', keywords: 'task todo list renwu liebiao', run: () => applyLinePrefix(editor.view, 'task') },
+    { id: 'para.quote', title: '引用', category: '段落', keywords: 'quote blockquote yinyong', run: () => applyLinePrefix(editor.view, 'quote') },
+    // 插入
+    { id: 'insert.table', title: '插入表格', category: '插入', keywords: 'table biaoge', run: () => insertTable(editor.view) },
+    { id: 'insert.code', title: '插入代码块', category: '插入', keywords: 'code block fence daimakuai', run: () => insertCodeBlock(editor.view) },
+    { id: 'insert.math', title: '插入公式块', category: '插入', keywords: 'math formula latex gongshi', run: () => insertMathBlock(editor.view) },
+    { id: 'insert.hr', title: '插入分割线', category: '插入', keywords: 'hr divider rule fengexian', run: () => insertRule(editor.view) },
+  ],
+  { onClose: () => editor.focus() },
+)
+;(window as unknown as Record<string, unknown>).__mdPalette = palette
+
+function openSettings(): void {
+  openSettingsPanel({ onClose: () => editor.focus() })
+}
+
+function openShortcuts(): void {
+  openShortcutsPanel({ onClose: () => editor.focus() })
+}
+
 // ---------- wiring ----------
 
 $('btn-new').addEventListener('click', newFile)
@@ -443,26 +513,44 @@ $('btn-save').addEventListener('click', () => void save())
 $('btn-source').addEventListener('click', toggleSource)
 $('btn-outline').addEventListener('click', toggleSidebar)
 $('btn-theme').addEventListener('click', toggleTheme)
+$('btn-command').addEventListener('click', () => palette.toggle())
+$('btn-settings').addEventListener('click', openSettings)
 
 window.addEventListener('keydown', (e) => {
   const mod = e.ctrlKey || e.metaKey
   if (!mod) return
-  if (e.key.toLowerCase() === 's' && e.shiftKey) {
+  const key = e.key.toLowerCase()
+  if (key === 'k' && !e.shiftKey && !e.altKey) {
+    e.preventDefault()
+    palette.toggle()
+    return
+  }
+  if (key === ',' && !e.shiftKey && !e.altKey) {
+    e.preventDefault()
+    openSettings()
+    return
+  }
+  if ((e.key === '?' || (e.key === '/' && e.shiftKey)) && !e.altKey) {
+    e.preventDefault()
+    openShortcuts()
+    return
+  }
+  if (key === 's' && e.shiftKey) {
     e.preventDefault()
     void saveAs()
-  } else if (e.key.toLowerCase() === 's') {
+  } else if (key === 's') {
     e.preventDefault()
     void save()
-  } else if (e.key.toLowerCase() === 'o') {
+  } else if (key === 'o') {
     e.preventDefault()
     void openFile()
-  } else if (e.key === '/') {
+  } else if (e.key === '/' && !e.shiftKey) {
     e.preventDefault()
     toggleSource()
-  } else if (e.key.toLowerCase() === 'n' && e.altKey) {
+  } else if (key === 'n' && e.altKey) {
     e.preventDefault()
     newFile()
-  } else if (e.key.toLowerCase() === 'e') {
+  } else if (key === 'e') {
     e.preventDefault()
     const open = !exportWrap.classList.contains('open')
     closeMenus()

@@ -10,7 +10,7 @@ import { tags as t } from '@lezer/highlight'
 export const mdTheme = EditorView.theme({
   '&': {
     height: '100%',
-    fontSize: '16px',
+    fontSize: 'var(--md-editor-font-size, 16px)',
     backgroundColor: 'var(--md-bg)',
     color: 'var(--md-fg)',
   },
