@@ -18,6 +18,9 @@ import {
   onWindowCloseRequested,
   assetUrl,
   openUrlExternal,
+  checkUpdater,
+  relaunchApp,
+  type UpdaterUpdate,
 } from './desktop'
 import { buildExportHtml, exportHtmlFile, printPdf } from './export'
 import { CommandPalette, type Command } from './commandPalette'
@@ -724,7 +727,60 @@ function insertLink(): void {
   editor.focus()
 }
 
+const UPDATE_CHECK_KEY = 'md-editor:last-update-check'
+
+async function installUpdate(update: UpdaterUpdate): Promise<void> {
+  try {
+    statSavedText.textContent = '正在下载更新…'
+    await update.downloadAndInstall((event) => {
+      if (event.event === 'Started' && event.data.contentLength) {
+        statSavedText.textContent = `正在下载更新（${Math.round(event.data.contentLength / 1024)} KB）…`
+      } else if (event.event === 'Progress') {
+        statSavedText.textContent = '正在下载更新…'
+      } else if (event.event === 'Finished') {
+        statSavedText.textContent = '正在安装更新…'
+      }
+    })
+    await relaunchApp()
+  } catch (e) {
+    console.error('[md-edit] update install failed:', e)
+    statSavedText.textContent = '更新失败'
+    window.alert(`更新失败：${String((e as Error)?.message ?? e)}`)
+  }
+}
+
+function promptInstallUpdate(update: UpdaterUpdate): void {
+  const notes = update.body ? `\n\n${update.body.slice(0, 300)}` : ''
+  const ok = window.confirm(
+    `发现新版本 v${update.version}（当前 v${__APP_VERSION__}）。${notes}\n\n是否立即下载并安装？安装完成后应用会自动重启。`,
+  )
+  if (ok) {
+    void installUpdate(update)
+  } else {
+    void update.close().catch(() => {})
+  }
+}
+
 async function checkUpdates(): Promise<void> {
+  // 桌面端优先使用 Tauri updater（校验签名、支持一键下载安装并重启）
+  if (isTauri()) {
+    try {
+      const update = await checkUpdater()
+      if (!update) {
+        window.alert(`当前已是最新版本（v${__APP_VERSION__}）。`)
+        return
+      }
+      try {
+        localStorage.setItem(UPDATE_CHECK_KEY, String(Date.now()))
+      } catch {
+        // ignore
+      }
+      promptInstallUpdate(update)
+      return
+    } catch (e) {
+      console.warn('[md-edit] updater check failed, fallback to GitHub API:', e)
+    }
+  }
   try {
     const info = await checkForUpdates(__APP_VERSION__)
     if (info.hasUpdate) {
@@ -738,6 +794,26 @@ async function checkUpdates(): Promise<void> {
     window.alert(
       `检查更新失败：${String((e as Error)?.message ?? e)}\n\n请检查网络连接，或访问 https://github.com/dxc-deng/md-edit/releases/latest`,
     )
+  }
+}
+
+/** 启动后后台自动检查更新（每天最多一次），有新版本时询问安装。 */
+async function checkUpdateInBackground(): Promise<void> {
+  if (!isTauri()) return
+  try {
+    const last = Number(localStorage.getItem(UPDATE_CHECK_KEY) ?? 0)
+    if (Date.now() - last < 24 * 60 * 60 * 1000) return
+    await new Promise((r) => setTimeout(r, 5000))
+    const update = await checkUpdater()
+    try {
+      localStorage.setItem(UPDATE_CHECK_KEY, String(Date.now()))
+    } catch {
+      // ignore
+    }
+    if (update) promptInstallUpdate(update)
+  } catch (e) {
+    // 离线或端点不可达：静默忽略
+    console.debug('[md-edit] background update check skipped:', e)
   }
 }
 
@@ -958,6 +1034,7 @@ async function initDesktop(): Promise<void> {
   } catch (e) {
     console.error('[md-edit] desktop init failed:', e)
   }
+  void checkUpdateInBackground()
 }
 
 initTabs()

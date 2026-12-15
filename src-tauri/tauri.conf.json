@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "md-edit",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "identifier": "com.mdeditor.desktop",
   "build": {
     "beforeDevCommand": "npm run dev",
@@ -25,7 +25,9 @@
       "csp": null,
       "assetProtocol": {
         "enable": true,
-        "scope": ["**"]
+        "scope": [
+          "**"
+        ]
       }
     }
   },
@@ -41,12 +43,29 @@
     ],
     "fileAssociations": [
       {
-        "ext": ["md", "markdown", "mdx", "txt"],
+        "ext": [
+          "md",
+          "markdown",
+          "mdx",
+          "txt"
+        ],
         "name": "Markdown Document",
         "description": "Markdown document",
         "role": "Editor",
         "mimeType": "text/markdown"
       }
-    ]
+    ],
+    "createUpdaterArtifacts": true
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDVGREVCNjZGMzNGQzQ0Q0IKUldUTFJQd3piN2JlWDUvbnRuVlVhM3FKTzl4Q3lQTll6L01qT3dSb2trYlA2RnlTZ1JhKzhVODUK",
+      "endpoints": [
+        "https://github.com/dxc-deng/md-edit/releases/latest/download/latest.json"
+      ],
+      "windows": {
+        "installMode": "passive"
+      }
+    }
   }
 }

@@ -1,7 +1,7 @@
 {
   "name": "md-edit",
   "private": true,
-  "version": "0.4.0",
+  "version": "0.5.0",
   "description": "A Typora-style WYSIWYG markdown editor built on CodeMirror 6",
   "license": "MIT",
   "type": "module",
@@ -29,6 +29,8 @@
     "@tauri-apps/api": "^2.13.0",
     "@tauri-apps/plugin-dialog": "^2.9.0",
     "@tauri-apps/plugin-opener": "^2.7.3",
+    "@tauri-apps/plugin-process": "^2.4.0",
+    "@tauri-apps/plugin-updater": "^2.14.1",
     "katex": "^0.16.11",
     "markdown-it": "^14.1.0",
     "markdown-it-task-lists": "^2.1.1",

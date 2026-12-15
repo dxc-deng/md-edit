@@ -20,7 +20,7 @@
 - **最近文件**：桌面端按绝对路径持久化（IndexedDB），「打开」下拉直达
 - **大纲跟随滚动**：滚动正文时侧栏自动标记当前章节
 - **导出渲染公式与图表**：导出 HTML/PDF 时 KaTeX 渲染 `$…$` 与 `$$…$$`，Mermaid 渲染为内联 SVG；KaTeX 样式与字体（woff2）已内嵌，导出文档离线打开也能正确显示
-- **检查更新**：命令面板（Ctrl+K）→「检查更新…」对比 GitHub Releases 最新版本，有新版时可打开下载页
+- **检查更新与后台更新**：桌面端启动后后台自动检查更新（每天最多一次），发现新版可一键下载、校验签名并安装重启；命令面板（Ctrl+K）→「检查更新…」亦可手动检查（浏览器环境回退 GitHub Releases API 版本对比）
 - 打开 / 保存本地 `.md` 文件、自动保存
 - 导出 HTML / 导出 PDF（桌面端把打印页写入临时文件并交给默认浏览器打印或另存为 PDF）
 - **桌面端集成**：原生打开/保存对话框、窗口标题随文件名与未保存状态更新、关闭前未保存确认、单实例运行、`.md` 文件关联（安装版双击打开）、窗口位置与大小记忆
@@ -38,6 +38,18 @@ npm run tauri build    # 生产构建 + 安装包（NSIS / MSI）
 npm run check          # TypeScript 类型检查
 npm test               # 单元测试（vitest：装饰系统 / 命令菜单 / 高亮解析 / 表格解析 / 大纲）
 ```
+
+发布构建（带 updater 签名与 latest.json）：
+
+```bash
+export TAURI_SIGNING_PRIVATE_KEY=/path/to/md-edit-updater.key
+export TAURI_SIGNING_PRIVATE_KEY_PASSWORD=...   # 私钥密码
+npx tauri build                                 # 生成安装包及 .sig 更新签名
+node scripts/gen-latest-json.mjs                # 生成 target/release/latest.json
+```
+
+把安装包、`.sig` 与 `latest.json` 一并上传到 GitHub Release；应用更新端点固定为
+`https://github.com/dxc-deng/md-edit/releases/latest/download/latest.json`。
 
 打开 `demo/all-syntax.md` 可一览全部支持的语法。
 
@@ -103,7 +115,7 @@ demo/                  # 全语法演示文档
 
 - 表格：渲染态支持常见行内格式、KaTeX 公式与图片（相对路径在桌面端按文档目录解析）；网格编辑在焦点离开表格时整表写回（不是逐键写回），单元格内换行会被转为空格
 - Mermaid：导出 HTML/PDF 时渲染为内联 SVG（浅色主题）；语法错误会在渲染位置直接显示错误信息
-- 更新：目前为「手动检查更新」（命令面板），尚未接入后台静默自动更新；安装包未签名（需要代码签名证书）
+- 更新：桌面端支持后台检查更新与签名校验安装；安装包未做 Authenticode 代码签名（需要代码签名证书）
 - 大文档（~1MB）单次按键装饰重建约 20ms；后续可引入按视口分块的 StateField
 - 主 bundle 未做代码分割（language-data 打包了全部嵌套语言高亮；Mermaid 与导出用 KaTeX 样式已通过动态 import 独立成块）
 - 后续：后台自动更新与代码签名、大文档性能分块

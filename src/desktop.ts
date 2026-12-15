@@ -9,6 +9,8 @@ import { listen, type UnlistenFn } from '@tauri-apps/api/event'
 import { getCurrentWindow } from '@tauri-apps/api/window'
 import { open as openDialog, save as saveDialog } from '@tauri-apps/plugin-dialog'
 import { openUrl } from '@tauri-apps/plugin-opener'
+import { check as updaterCheck, type Update } from '@tauri-apps/plugin-updater'
+import { relaunch } from '@tauri-apps/plugin-process'
 
 export function isTauri(): boolean {
   return typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window
@@ -95,6 +97,18 @@ export function assetUrl(absPath: string): string {
 /** 用系统默认浏览器打开外部链接（http/https/mailto/tel）。 */
 export function openUrlExternal(url: string): Promise<void> {
   return openUrl(url)
+}
+
+export type { Update as UpdaterUpdate }
+
+/** 查询 Tauri updater 端点是否有新版本（null = 已是最新）。 */
+export function checkUpdater(): Promise<Update | null> {
+  return updaterCheck()
+}
+
+/** 更新安装完成后重启应用。 */
+export function relaunchApp(): Promise<void> {
+  return relaunch()
 }
 
 /**
