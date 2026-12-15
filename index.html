@@ -25,6 +25,9 @@
     </svg>
 
     <div id="app">
+      <!-- 应用内菜单栏（跟随主题，非系统原生） -->
+      <nav class="app-menubar" id="app-menubar" role="menubar" aria-label="应用菜单"></nav>
+
       <!-- 顶栏 -->
       <header class="topbar">
         <nav class="crumb" aria-label="文件位置">
@@ -55,7 +58,7 @@
             <button class="ghost-btn" id="btn-export" aria-haspopup="true" aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><use href="#i-export"/></svg>导出<kbd>Ctrl+E</kbd></button>
             <div class="menu" id="export-menu" role="menu" aria-label="导出">
               <button class="menu-item" id="menu-export-html" role="menuitem">导出 HTML…</button>
-              <button class="menu-item" id="menu-export-pdf" role="menuitem">导出 PDF（打印）…</button>
+              <button class="menu-item" id="menu-export-pdf" role="menuitem">导出 PDF…</button>
             </div>
           </div>
         </div>

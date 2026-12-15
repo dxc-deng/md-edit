@@ -2,7 +2,7 @@ import MarkdownIt from 'markdown-it'
 import taskLists from 'markdown-it-task-lists'
 import { renderToString } from 'katex'
 import { downloadFile } from './fileio'
-import { isTauri, pickSavePath, writeTextFile, writeTempHtml, openInDefaultApp } from './desktop'
+import { isTauri, pickSavePath, writeTextFile, writeTempHtml, openInDefaultApp, exportPdfHtml } from './desktop'
 
 const md = new MarkdownIt({ html: false, linkify: true, breaks: false })
 md.use(taskLists)
@@ -16,6 +16,7 @@ md.validateLink = (url: string): boolean => {
 }
 
 const EXPORT_CSS = `
+  * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   body { max-width: 820px; margin: 48px auto; padding: 0 24px; font-family: -apple-system, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif; line-height: 1.8; color: #1f2328; }
   h1, h2, h3, h4, h5, h6 { line-height: 1.35; margin-top: 1.4em; }
   h1 { font-size: 1.9em; border-bottom: 1px solid #e1e4e8; padding-bottom: .3em; }
@@ -189,20 +190,43 @@ export async function exportHtmlFile(name: string, src: string): Promise<string 
   return exportFileName(name)
 }
 
-/** 导出 PDF（打印页）；桌面端写入临时 HTML 并用默认浏览器打开，返回临时文件路径。 */
-export async function printPdf(name: string, src: string): Promise<string | null> {
-  const html = await buildExportHtml(name, src)
+export interface PdfExportResult {
+  path: string
+  /** pdf = 无头浏览器直出；print = 回退到浏览器打印对话框 */
+  kind: 'pdf' | 'print'
+}
 
-  // 桌面端：写入临时 HTML 并交给默认浏览器，在浏览器打印对话框里「另存为 PDF」。
+/**
+ * 导出 PDF。
+ * 桌面端优先用无头 Edge/Chrome 直接生成 PDF 文件（方案 A）；
+ * 找不到浏览器或直出失败时回退到「临时 HTML + 默认浏览器打印」。
+ */
+export async function printPdf(name: string, src: string): Promise<PdfExportResult | null> {
+  const html = await buildExportHtml(name, src)
+  const base = name.replace(/\.(md|markdown|mdx|txt)$/i, '') || 'document'
+
   if (isTauri()) {
     try {
-      const path = await writeTempHtml(html)
-      await openInDefaultApp(path)
-      return path
+      const picked = await pickSavePath(`${base}.pdf`, [{ name: 'PDF', extensions: ['pdf'] }])
+      if (!picked) return null
+      const outputPath = /\.pdf$/i.test(picked) ? picked : `${picked}.pdf`
+      const saved = await exportPdfHtml(html, outputPath)
+      return { path: saved, kind: 'pdf' }
     } catch (e) {
-      console.error('[md-edit] export pdf failed:', e)
-      window.alert(`导出 PDF 失败：${String((e as Error)?.message ?? e)}`)
-      return null
+      console.warn('[md-edit] direct pdf export failed, falling back to browser print:', e)
+      try {
+        const path = await writeTempHtml(html)
+        await openInDefaultApp(path)
+        const reason = String((e as Error)?.message ?? e).split('\n')[0]
+        window.alert(
+          `未能直接生成 PDF（${reason}）。\n已改为在默认浏览器中打开打印页，请在打印对话框中选择「另存为 PDF」。`,
+        )
+        return { path, kind: 'print' }
+      } catch (e2) {
+        console.error('[md-edit] export pdf fallback failed:', e2)
+        window.alert(`导出 PDF 失败：${String((e2 as Error)?.message ?? e2)}`)
+        return null
+      }
     }
   }
 

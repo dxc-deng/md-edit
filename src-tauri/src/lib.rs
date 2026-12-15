@@ -255,104 +255,89 @@ fn pandoc_import(input_path: String, from_format: Option<String>) -> Result<Stri
     Ok(String::from_utf8_lossy(&out.stdout).into_owned())
 }
 
-// ---------- 原生菜单栏 ----------
+// ---------- PDF 直出（Edge/Chrome 无头打印） ----------
 
-fn build_menu<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> tauri::Result<tauri::menu::Menu<R>> {
-    use tauri::menu::{Menu, MenuItem, PredefinedMenuItem, Submenu};
+fn find_pdf_browser() -> Option<PathBuf> {
+    if let Ok(p) = std::env::var("MD_EDIT_BROWSER") {
+        let pb = PathBuf::from(p);
+        if pb.is_file() {
+            return Some(pb);
+        }
+    }
+    let mut candidates: Vec<PathBuf> = Vec::new();
+    let mut push_under = |base: &str, rest: &str| candidates.push(PathBuf::from(base).join(rest));
+    if let Ok(local) = std::env::var("LOCALAPPDATA") {
+        push_under(&local, r"Microsoft\Edge\Application\msedge.exe");
+        push_under(&local, r"Google\Chrome\Application\chrome.exe");
+        push_under(&local, r"BraveSoftware\Brave-Browser\Application\brave.exe");
+        push_under(&local, r"Chromium\Application\chrome.exe");
+    }
+    if let Ok(pf) = std::env::var("ProgramFiles") {
+        push_under(&pf, r"Microsoft\Edge\Application\msedge.exe");
+        push_under(&pf, r"Google\Chrome\Application\chrome.exe");
+    }
+    if let Ok(pf86) = std::env::var("ProgramFiles(x86)") {
+        push_under(&pf86, r"Microsoft\Edge\Application\msedge.exe");
+        push_under(&pf86, r"Google\Chrome\Application\chrome.exe");
+    }
+    candidates.into_iter().find(|p| p.is_file())
+}
 
-    let mi = |id: &str, text: &str| MenuItem::with_id(app, id, text, true, None::<&str>);
-    let sep = || PredefinedMenuItem::separator(app);
+/// 用无头 Edge/Chrome 直接把导出 HTML 打印成 PDF，写入 `output_path`。
+#[tauri::command]
+fn export_pdf(html: String, output_path: String) -> Result<String, String> {
+    let browser = find_pdf_browser()
+        .ok_or_else(|| "未找到 Microsoft Edge 或 Google Chrome，无法直接生成 PDF".to_string())?;
+    ensure_parent(&output_path)?;
+    let stamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    let pid = std::process::id();
+    let tmp_dir = std::env::temp_dir();
+    let html_path = tmp_dir.join(format!("md-edit-print-{pid}-{stamp}.html"));
+    let profile_dir = tmp_dir.join(format!("md-edit-pdf-profile-{pid}-{stamp}"));
+    std::fs::write(&html_path, html.as_bytes()).map_err(|e| format!("写入打印页失败: {e}"))?;
+    let file_url = url::Url::from_file_path(&html_path)
+        .map_err(|_| "无法构造打印页 URL".to_string())?
+        .to_string();
 
-    let pandoc = Submenu::with_items(
-        app,
-        "使用 Pandoc 导出",
-        true,
-        &[
-            &mi("export.pandoc.docx", "Word 文档 (.docx)")?,
-            &mi("export.pandoc.odt", "OpenDocument (.odt)")?,
-            &mi("export.pandoc.rtf", "RTF 富文本 (.rtf)")?,
-            &mi("export.pandoc.epub", "EPUB 电子书 (.epub)")?,
-            &mi("export.pandoc.pptx", "PowerPoint 演示 (.pptx)")?,
-            &mi("export.pandoc.latex", "LaTeX (.tex)")?,
-            &mi("export.pandoc.rst", "reStructuredText (.rst)")?,
-            &mi("export.pandoc.org", "Org-mode (.org)")?,
-            &mi("export.pandoc.plain", "纯文本 (.txt)")?,
-        ],
-    )?;
-
-    let file = Submenu::with_items(
-        app,
-        "文件(&F)",
-        true,
-        &[
-            &mi("file.new-tab", "新建标签页")?,
-            &mi("file.open", "打开…")?,
-            &mi("file.import", "导入并转换为 Markdown…")?,
-            &sep()?,
-            &mi("file.save", "保存")?,
-            &mi("file.save-as", "另存为…")?,
-            &sep()?,
-            &mi("file.close-tab", "关闭当前标签页")?,
-            &mi("app.quit", "退出")?,
-        ],
-    )?;
-    let edit = Submenu::with_items(
-        app,
-        "编辑(&E)",
-        true,
-        &[
-            &mi("edit.undo", "撤销")?,
-            &mi("edit.redo", "重做")?,
-            &sep()?,
-            &mi("edit.find", "查找与替换")?,
-            &mi("edit.palette", "命令面板…")?,
-        ],
-    )?;
-    let view = Submenu::with_items(
-        app,
-        "视图(&V)",
-        true,
-        &[
-            &mi("view.source", "切换源码模式")?,
-            &mi("view.outline", "切换大纲侧栏")?,
-            &mi("view.theme", "切换明暗主题")?,
-            &sep()?,
-            &mi("view.settings", "设置…")?,
-            &mi("view.shortcuts", "快捷键速查…")?,
-        ],
-    )?;
-    let export = Submenu::with_items(
-        app,
-        "导出(&D)",
-        true,
-        &[
-            &mi("export.html", "导出 HTML…")?,
-            &mi("export.pdf", "导出 PDF（打印）…")?,
-            &sep()?,
-            &pandoc,
-        ],
-    )?;
-    let help = Submenu::with_items(
-        app,
-        "帮助(&H)",
-        true,
-        &[
-            &mi("help.update", "检查更新…")?,
-            &mi("help.about", "关于 md-edit")?,
-        ],
-    )?;
-
-    Menu::with_items(app, &[&file, &edit, &view, &export, &help])
+    let mut cmd = hidden_command(&browser);
+    cmd.arg("--headless=new")
+        .arg("--disable-gpu")
+        .arg("--no-first-run")
+        .arg("--no-default-browser-check")
+        .arg("--disable-extensions")
+        .arg("--disable-background-networking")
+        .arg("--disable-sync")
+        .arg(format!("--user-data-dir={}", profile_dir.to_string_lossy()))
+        .arg("--no-pdf-header-footer")
+        .arg(format!("--print-to-pdf={output_path}"))
+        .arg(file_url)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    let output = cmd.output().map_err(|e| format!("启动浏览器生成 PDF 失败: {e}"))?;
+    let _ = std::fs::remove_file(&html_path);
+    let _ = std::fs::remove_dir_all(&profile_dir);
+    if !output.status.success() {
+        let err = String::from_utf8_lossy(&output.stderr).trim().to_string();
+        return Err(if err.is_empty() {
+            "浏览器生成 PDF 失败".to_string()
+        } else {
+            err
+        });
+    }
+    let ok = std::fs::metadata(&output_path).map(|m| m.len() > 0).unwrap_or(false);
+    if !ok {
+        return Err("浏览器未生成 PDF 文件".to_string());
+    }
+    Ok(output_path)
 }
 
 #[cfg_attr(mobile, tauri_mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
-        .menu(|app| build_menu(app))
-        .on_menu_event(|app, event| {
-            let id = event.id().as_ref().to_string();
-            let _ = app.emit("menu", id);
-        })
         // 单实例插件必须最先注册：再次启动（或双击另一个 .md）时把文件路径交给已运行窗口。
         .plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
             if let Some(path) = find_file_arg(&argv) {
@@ -378,7 +363,8 @@ pub fn run() {
             open_in_default_app,
             pandoc_info,
             pandoc_export,
-            pandoc_import
+            pandoc_import,
+            export_pdf
         ])
         .run(tauri::generate_context!())
         .expect("error while running md-edit desktop");

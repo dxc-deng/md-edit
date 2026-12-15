@@ -1940,7 +1940,7 @@ dependencies = [
 
 [[package]]
 name = "md-edit-desktop"
-version = "0.8.1"
+version = "0.8.3"
 dependencies = [
  "base64 0.22.1",
  "serde",
@@ -1953,6 +1953,7 @@ dependencies = [
  "tauri-plugin-single-instance",
  "tauri-plugin-updater",
  "tauri-plugin-window-state",
+ "url",
 ]
 
 [[package]]

@@ -80,9 +80,14 @@ export function writeTempHtml(html: string): Promise<string> {
   return invoke<string>('write_temp_html', { html })
 }
 
-/** 用系统默认程序打开文件（PDF 导出时交给默认浏览器打印）。 */
+/** 用系统默认程序打开文件（PDF 直出失败时回退浏览器打印）。 */
 export function openInDefaultApp(path: string): Promise<void> {
   return invoke<void>('open_in_default_app', { path })
+}
+
+/** 用无头 Edge/Chrome 把导出 HTML 直接打印为 PDF，返回输出路径。 */
+export function exportPdfHtml(html: string, outputPath: string): Promise<string> {
+  return invoke<string>('export_pdf', { html, outputPath })
 }
 
 export function setWindowTitle(title: string): Promise<void> {
@@ -118,11 +123,6 @@ export function onWindowCloseRequested(allowClose: () => boolean): Promise<Unlis
   return getCurrentWindow().onCloseRequested((event) => {
     if (!allowClose()) event.preventDefault()
   })
-}
-
-/** 原生菜单栏事件（Rust 侧 on_menu_event 转发到 "menu" 事件）。 */
-export function onMenuEvent(cb: (id: string) => void): Promise<UnlistenFn> {
-  return listen<string>('menu', (event) => cb(event.payload))
 }
 
 /** 关闭当前窗口（菜单「退出」使用；是否已做未保存确认由调用方负责）。 */

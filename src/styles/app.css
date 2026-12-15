@@ -133,6 +133,107 @@ button {
   border-radius: 3px;
 }
 
+/* ---------- 应用内菜单栏 ---------- */
+
+.app-menubar {
+  height: 34px;
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 0 14px;
+  border-bottom: 1px solid var(--hairline);
+  background: var(--paper);
+  user-select: none;
+  font-size: 13px;
+}
+
+.app-menu-btn {
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  font-family: inherit;
+  font-size: 13px;
+  line-height: 1.4;
+  padding: 5px 10px;
+  border-radius: 5px;
+  cursor: pointer;
+}
+
+.app-menu-btn:hover {
+  color: var(--fg);
+  background: var(--paper-deep);
+}
+
+.app-menu-btn.open {
+  color: var(--fg);
+  background: var(--paper-deep);
+}
+
+.app-menu-dropdown {
+  position: fixed;
+  z-index: 90;
+  min-width: 224px;
+  background: var(--paper);
+  color: var(--fg);
+  border: 1px solid var(--hairline);
+  border-radius: 8px;
+  box-shadow: 0 8px 28px rgba(20, 18, 12, 0.18);
+  padding: 5px;
+  font-family: var(--md-font-text);
+  font-size: 13px;
+  animation: md-fade-in 0.1s ease-out;
+}
+
+html.theme-dark .app-menu-dropdown {
+  box-shadow: 0 10px 32px rgba(0, 0, 0, 0.5);
+}
+
+.app-menu-item {
+  appearance: none;
+  border: none;
+  background: transparent;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  padding: 7px 10px;
+  border-radius: 5px;
+  color: var(--fg);
+  font-family: inherit;
+  font-size: 13px;
+  line-height: 1.4;
+  text-align: left;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.app-menu-item:hover,
+.app-menu-subwrap.submenu-open > .app-menu-item {
+  background: var(--paper-deep);
+}
+
+.app-menu-item .k {
+  font-family: var(--md-font-mono);
+  font-size: 11px;
+  color: var(--muted);
+  flex: none;
+}
+
+.app-menu-item .arrow {
+  color: var(--muted);
+  font-size: 12px;
+  flex: none;
+}
+
+.app-menu-sep {
+  height: 1px;
+  background: var(--hairline);
+  margin: 5px 6px;
+}
+
 /* ---------- 顶栏 ---------- */
 
 .topbar {
