@@ -13,6 +13,8 @@ interface SlashItem {
   detail?: string
   icon: string
   apply: (view: EditorView, range: { from: number; to: number }) => void
+  /** 选中后先打开尺寸选择器（表格用），再插入对应模板 */
+  picker?: boolean
 }
 
 const ICONS = {
@@ -67,7 +69,7 @@ const ITEMS: SlashItem[] = [
   { name: '任务列表', keywords: ['任务', '待办', 'todo', 'task', 'check'], detail: '- [ ]', icon: ICONS.task, apply: blockPrefix('- [ ] ') },
   { name: '引用', keywords: ['引用', 'quote', 'blockquote', 'yy'], detail: '>', icon: ICONS.quote, apply: blockPrefix('> ') },
   { name: '代码块', keywords: ['代码', 'code', 'fence', 'dm'], detail: '```', icon: ICONS.code, apply: blockTemplate('```\n\n```', 4) },
-  { name: '表格', keywords: ['表格', 'table', 'bg'], detail: '| |', icon: ICONS.table, apply: blockTemplate('| 列1 | 列2 | 列3 |\n| --- | --- | --- |\n|  |  |  |\n', 2) },
+  { name: '表格', keywords: ['表格', 'table', 'bg'], detail: '选择行列', icon: ICONS.table, picker: true, apply: blockTemplate('| 列 1 | 列 2 | 列 3 |\n| --- | --- | --- |\n|  |  |  |', 2) },
   { name: '分割线', keywords: ['分割', '分界', 'hr', 'line'], detail: '---', icon: ICONS.hr, apply: blockTemplate('---', 3) },
   { name: '公式块', keywords: ['公式', '数学', 'math', 'katex', 'gs'], detail: '$$', icon: ICONS.math, apply: blockTemplate('$$\n\n$$', 3) },
 ]
@@ -103,6 +105,24 @@ const MENU_STYLE = `
   margin-left: auto; font-family: var(--md-font-mono, monospace);
   font-size: 11.5px; color: var(--muted, #6d6a62);
 }
+.md-table-picker { padding: 8px 10px 7px; user-select: none; }
+.md-table-picker-title {
+  display: flex; align-items: center; justify-content: space-between;
+  font-size: 12px; color: var(--muted, #6d6a62); margin-bottom: 7px;
+}
+.md-table-picker-size { color: var(--fg, #22211e); font-weight: 600; font-variant-numeric: tabular-nums; }
+.md-table-picker-grid { display: grid; grid-template-columns: repeat(8, 20px); gap: 3px; }
+.md-table-cell {
+  appearance: none; width: 20px; height: 20px; padding: 0;
+  border: 1px solid var(--hairline, #e4e1d8); border-radius: 3px;
+  background: transparent; cursor: pointer;
+}
+.md-table-cell.on {
+  background: var(--accent, #b03d2e); border-color: var(--accent, #b03d2e);
+  opacity: 0.88;
+}
+.md-table-cell:hover { border-color: var(--accent, #b03d2e); }
+.md-table-picker-hint { margin-top: 7px; font-size: 11px; color: var(--muted, #6d6a62); }
 `
 
 let stylesInjected = false
@@ -175,16 +195,38 @@ export function filterSlashItems(query: string): SlashItem[] {
   )
 }
 
+/** 生成 rows 行（含表头）× cols 列的 GFM 表格模板。 */
+export function buildTableTemplate(rows: number, cols: number): string {
+  const r = Math.max(1, Math.floor(rows))
+  const c = Math.max(1, Math.floor(cols))
+  const header = `| ${Array.from({ length: c }, (_, i) => `列 ${i + 1}`).join(' | ')} |`
+  const delimiter = `| ${Array.from({ length: c }, () => '---').join(' | ')} |`
+  const body: string[] = []
+  for (let i = 0; i < r - 1; i++) {
+    body.push(`| ${Array.from({ length: c }, () => '').join(' | ')} |`)
+  }
+  return [header, delimiter, ...body].join('\n')
+}
+
 /* ============ 插件 ============ */
+
+const PICKER_ROWS = 6
+const PICKER_COLS = 8
 
 class SlashMenuPlugin {
   readonly view: EditorView
   readonly container: HTMLDivElement
   readonly listEl: HTMLDivElement
+  readonly pickerEl: HTMLDivElement
+  readonly gridEl: HTMLDivElement
+  readonly sizeEl: HTMLSpanElement
   open = false
   active = 0
   filtered: SlashItem[] = []
   range: { from: number; to: number } = { from: 0, to: 0 }
+  pickerOpen = false
+  pickRows = 3
+  pickCols = 3
   private hideTimer: number | undefined
 
   constructor(view: EditorView) {
@@ -194,7 +236,43 @@ class SlashMenuPlugin {
     this.container.className = 'md-slash-menu'
     this.container.style.display = 'none'
     this.listEl = document.createElement('div')
-    this.container.append(this.listEl)
+
+    const picker = document.createElement('div')
+    picker.className = 'md-table-picker'
+    picker.style.display = 'none'
+    const title = document.createElement('div')
+    title.className = 'md-table-picker-title'
+    const titleText = document.createElement('span')
+    titleText.textContent = '插入表格'
+    this.sizeEl = document.createElement('span')
+    this.sizeEl.className = 'md-table-picker-size'
+    title.append(titleText, this.sizeEl)
+    this.gridEl = document.createElement('div')
+    this.gridEl.className = 'md-table-picker-grid'
+    for (let r = 0; r < PICKER_ROWS; r++) {
+      for (let c = 0; c < PICKER_COLS; c++) {
+        const cell = document.createElement('button')
+        cell.type = 'button'
+        cell.className = 'md-table-cell'
+        cell.dataset.row = String(r + 1)
+        cell.dataset.col = String(c + 1)
+        cell.setAttribute('aria-label', `${r + 1} 行 ${c + 1} 列`)
+        cell.addEventListener('mouseenter', () => this.setPick(r + 1, c + 1))
+        cell.addEventListener('focus', () => this.setPick(r + 1, c + 1))
+        cell.addEventListener('click', (e) => {
+          e.preventDefault()
+          this.applyTable(r + 1, c + 1)
+        })
+        this.gridEl.append(cell)
+      }
+    }
+    const hint = document.createElement('div')
+    hint.className = 'md-table-picker-hint'
+    hint.textContent = '点击选择行列 · 方向键调整 · Enter 插入 · Esc 取消'
+    picker.append(title, this.gridEl, hint)
+    this.pickerEl = picker
+
+    this.container.append(this.listEl, this.pickerEl)
     // mousedown 阻止默认，保持编辑器焦点与选区
     this.container.addEventListener('mousedown', (e) => e.preventDefault())
     this.listEl.addEventListener('click', (e) => {
@@ -205,6 +283,71 @@ class SlashMenuPlugin {
     })
     document.body.append(this.container)
     view.dom.addEventListener('blur', this.onBlur)
+  }
+
+  private openPicker(): void {
+    this.pickerOpen = true
+    this.listEl.style.display = 'none'
+    this.pickerEl.style.display = 'block'
+    this.pickRows = 3
+    this.pickCols = 3
+    this.setPick(3, 3)
+    setTimeout(() => {
+      if (this.open) {
+        try {
+          this.place()
+        } catch (e) {
+          console.warn('[md-edit] slash menu place failed:', e)
+        }
+      }
+    }, 0)
+  }
+
+  private closePicker(): void {
+    this.pickerOpen = false
+    this.pickerEl.style.display = 'none'
+    this.listEl.style.display = ''
+  }
+
+  private setPick(rows: number, cols: number): void {
+    this.pickRows = Math.min(PICKER_ROWS, Math.max(1, rows))
+    this.pickCols = Math.min(PICKER_COLS, Math.max(1, cols))
+    this.sizeEl.textContent = `${this.pickRows} 行 × ${this.pickCols} 列`
+    const cells = this.gridEl.children
+    for (let i = 0; i < cells.length; i++) {
+      const cell = cells[i] as HTMLElement
+      const on = Number(cell.dataset.row) <= this.pickRows && Number(cell.dataset.col) <= this.pickCols
+      cell.classList.toggle('on', on)
+    }
+  }
+
+  private applyTable(rows: number, cols: number): void {
+    const template = buildTableTemplate(rows, cols)
+    const range = { ...this.range }
+    this.hide()
+    blockTemplate(template, 2)(this.view, range)
+  }
+
+  /** 选择器打开时方向键调整行列；菜单态时上下移动高亮项。 */
+  moveVertical(delta: number): void {
+    if (this.pickerOpen) {
+      this.setPick(this.pickRows + delta, this.pickCols)
+      return
+    }
+    this.move(delta)
+  }
+
+  moveHorizontal(delta: number): void {
+    if (!this.pickerOpen) return
+    this.setPick(this.pickRows, this.pickCols + delta)
+  }
+
+  enter(): void {
+    if (this.pickerOpen) {
+      this.applyTable(this.pickRows, this.pickCols)
+      return
+    }
+    this.apply()
   }
 
   private onBlur = () => {
@@ -219,6 +362,7 @@ class SlashMenuPlugin {
     if (this.open) clearTimeout(this.hideTimer)
     // 浮层绝不能把异常抛回编辑器更新循环（否则 CodeMirror 会销毁本插件）。
     try {
+      if (this.pickerOpen && update.docChanged) this.closePicker()
       this.recompute()
     } catch (e) {
       console.warn('[md-edit] slash menu update failed:', e)
@@ -293,6 +437,10 @@ class SlashMenuPlugin {
   apply(): void {
     const item = this.filtered[this.active]
     if (!item) return
+    if (item.picker) {
+      this.openPicker()
+      return
+    }
     const range = { ...this.range }
     this.hide()
     item.apply(this.view, range)
@@ -300,6 +448,7 @@ class SlashMenuPlugin {
 
   hide(): void {
     clearTimeout(this.hideTimer)
+    if (this.pickerOpen) this.closePicker()
     if (!this.open) return
     this.open = false
     this.container.style.display = 'none'
@@ -316,9 +465,11 @@ const slashMenuPlugin = ViewPlugin.fromClass(SlashMenuPlugin)
 
 const slashKeymap = Prec.high(
   keymap.of([
-    { key: 'ArrowUp', run: (v) => { const p = v.plugin(slashMenuPlugin); if (p?.open) { p.move(-1); return true } return false } },
-    { key: 'ArrowDown', run: (v) => { const p = v.plugin(slashMenuPlugin); if (p?.open) { p.move(1); return true } return false } },
-    { key: 'Enter', run: (v) => { const p = v.plugin(slashMenuPlugin); if (p?.open) { p.apply(); return true } return false } },
+    { key: 'ArrowUp', run: (v) => { const p = v.plugin(slashMenuPlugin); if (p?.open) { p.moveVertical(-1); return true } return false } },
+    { key: 'ArrowDown', run: (v) => { const p = v.plugin(slashMenuPlugin); if (p?.open) { p.moveVertical(1); return true } return false } },
+    { key: 'ArrowLeft', run: (v) => { const p = v.plugin(slashMenuPlugin); if (p?.open && p.pickerOpen) { p.moveHorizontal(-1); return true } return false } },
+    { key: 'ArrowRight', run: (v) => { const p = v.plugin(slashMenuPlugin); if (p?.open && p.pickerOpen) { p.moveHorizontal(1); return true } return false } },
+    { key: 'Enter', run: (v) => { const p = v.plugin(slashMenuPlugin); if (p?.open) { p.enter(); return true } return false } },
     { key: 'Escape', run: (v) => { const p = v.plugin(slashMenuPlugin); if (p?.open) { p.hide(); return true } return false } },
   ]),
 )

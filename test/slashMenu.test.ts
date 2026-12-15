@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { detectSlashQuery, filterSlashItems } from '../src/editor-core/menu/slashMenu'
+import { buildTableTemplate, detectSlashQuery, filterSlashItems } from '../src/editor-core/menu/slashMenu'
 import { makeState } from './helpers'
 
 describe('detectSlashQuery（/ 命令触发规则）', () => {
@@ -68,5 +68,27 @@ describe('filterSlashItems（命令过滤）', () => {
 
   it('无匹配 → 空数组', () => {
     expect(filterSlashItems('zzzz')).toEqual([])
+  })
+
+  it('表格项标记 picker，选中后打开行列选择器', () => {
+    const table = filterSlashItems('表格').find((i) => i.name === '表格')
+    expect(table?.picker).toBe(true)
+  })
+})
+
+describe('buildTableTemplate（表格尺寸选择器）', () => {
+  it('3 行 3 列：表头 + 分隔行 + 2 行数据', () => {
+    expect(buildTableTemplate(3, 3)).toBe(
+      ['| 列 1 | 列 2 | 列 3 |', '| --- | --- | --- |', '|  |  |  |', '|  |  |  |'].join('\n'),
+    )
+  })
+
+  it('1 列 2 行', () => {
+    expect(buildTableTemplate(2, 1)).toBe(['| 列 1 |', '| --- |', '|  |'].join('\n'))
+  })
+
+  it('1 行（仅表头）与数值钳制', () => {
+    expect(buildTableTemplate(1, 2)).toBe(['| 列 1 | 列 2 |', '| --- | --- |'].join('\n'))
+    expect(buildTableTemplate(0, 0)).toBe(['| 列 1 |', '| --- |'].join('\n'))
   })
 })
