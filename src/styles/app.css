@@ -354,6 +354,132 @@ kbd {
   padding: 6px 12px 8px;
 }
 
+/* ---------- 多文件标签栏 ---------- */
+
+.tabbar {
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 36px;
+  padding: 0 12px;
+  border-bottom: 1px solid var(--hairline);
+  overflow-x: auto;
+  overflow-y: hidden;
+  flex: none;
+  scrollbar-width: none;
+}
+
+.tabbar::-webkit-scrollbar {
+  height: 0;
+}
+
+.tab {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px 6px 12px;
+  min-width: 96px;
+  max-width: 200px;
+  flex: 0 0 auto;
+  border: 1px solid transparent;
+  border-bottom: none;
+  border-radius: 6px 6px 0 0;
+  font-size: 12.5px;
+  color: var(--muted);
+  cursor: pointer;
+  position: relative;
+  user-select: none;
+}
+
+.tab:hover {
+  color: var(--fg);
+  background: var(--paper-deep);
+}
+
+.tab.active {
+  color: var(--fg);
+  background: var(--paper);
+  border-color: var(--hairline);
+  margin-bottom: -1px;
+  padding-bottom: 7px;
+  font-weight: 550;
+}
+
+.tab.active::before {
+  content: '';
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  top: 0;
+  height: 2px;
+  background: var(--accent);
+  border-radius: 0 0 2px 2px;
+}
+
+.tab-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tab-dirty {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+  flex: none;
+}
+
+.tab-dirty[hidden] {
+  display: none;
+}
+
+.tab-close {
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border-radius: 4px;
+  font-size: 13px;
+  line-height: 1;
+  cursor: pointer;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.tab-close:hover {
+  background: var(--paper-deep);
+  color: var(--fg);
+}
+
+.tab-add {
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  width: 26px;
+  height: 26px;
+  border-radius: 6px;
+  font-size: 17px;
+  line-height: 1;
+  cursor: pointer;
+  flex: none;
+  align-self: center;
+  margin-left: 4px;
+}
+
+.tab-add:hover {
+  background: var(--paper-deep);
+  color: var(--fg);
+}
+
 /* ---------- 主体 ---------- */
 
 .body {

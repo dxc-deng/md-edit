@@ -2,6 +2,7 @@ import { Decoration } from '@codemirror/view'
 import { BulletWidget, CheckboxWidget } from './widgets'
 import { HRWidget } from './widgets'
 import { TableWidget, parseTableSource } from './tableWidget'
+import { MermaidWidget, isMermaidInfo } from './mermaidWidget'
 import type { DecorationsBuilder } from './builder'
 import type { SyntaxNodeRef } from '@lezer/common'
 
@@ -109,8 +110,28 @@ export function buildBlockReplacements(b: DecorationsBuilder): void {
         case 'Table':
           handleTable(b, node)
           return
+        case 'FencedCode':
+          handleFencedCode(b, node)
+          return
       }
     },
+  })
+}
+
+function handleFencedCode(b: DecorationsBuilder, node: SyntaxNodeRef): void {
+  const infoNode = node.node.getChild('CodeInfo')
+  if (!infoNode) return
+  const info = b.doc.sliceString(infoNode.from, infoNode.to)
+  if (!isMermaidInfo(info)) return
+  const first = b.doc.lineAt(node.from)
+  const last = b.doc.lineAt(node.to)
+  if (b.touches(first.from, last.to)) return
+  const codeText = node.node.getChild('CodeText')
+  const source = (codeText ? b.doc.sliceString(codeText.from, codeText.to) : '').replace(/\s+$/, '')
+  if (!source.trim()) return
+  b.replace(first.from, last.to, {
+    widget: new MermaidWidget(first.from, last.to, source),
+    block: true,
   })
 }
 
@@ -122,7 +143,7 @@ function handleTable(b: DecorationsBuilder, node: SyntaxNodeRef): void {
   const data = parseTableSource(source)
   if (!data) return
   b.replace(first.from, last.to, {
-    widget: new TableWidget(first.from, source, data),
+    widget: new TableWidget(first.from, last.to, source, data),
     block: true,
   })
 }

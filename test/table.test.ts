@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { parseTableSource } from '../src/editor-core/decorate/tableWidget'
+import { parseTableSource, serializeTable, TableWidget } from '../src/editor-core/decorate/tableWidget'
 import { buildAll, collect, makeState } from './helpers'
 
 const TABLE = ['| 名称 | 数量 | 备注 |', '| :--- | ---: | :---: |', '| 苹果 | 3 | **甜** |', '| 梨 | 12 | `脆` |'].join('\n')
@@ -45,6 +45,48 @@ describe('parseTableSource', () => {
     expect(parseTableSource('| a | b |\n| - | - |\n')).toMatchObject({ headers: ['a', 'b'], rows: [] })
     const data = parseTableSource('| a | b |\n| - | - |\n| | x |\n')
     expect(data!.rows).toEqual([['', 'x']])
+  })
+})
+
+describe('serializeTable（网格序列化回写）', () => {
+  it('解析 → 序列化 → 再解析保持等价，并对齐格式正确', () => {
+    const data = parseTableSource(TABLE)!
+    const out = serializeTable(data)
+    expect(out).toBe(
+      [
+        '| 名称 | 数量 | 备注 |',
+        '| :--- | ---: | :---: |',
+        '| 苹果 | 3 | **甜** |',
+        '| 梨 | 12 | `脆` |',
+      ].join('\n'),
+    )
+    expect(parseTableSource(out)).toEqual(data)
+  })
+
+  it('单元格中的竖线会被转义且可无损解析', () => {
+    const data = parseTableSource('| a | b |\n| --- | --- |\n| x | y |')!
+    data.rows[0][0] = 'p|q'
+    const out = serializeTable(data)
+    expect(out).toContain('p\\|q')
+    expect(parseTableSource(out)!.rows[0][0]).toBe('p|q')
+  })
+
+  it('新增列 / 行后序列化补全竖线', () => {
+    const data = parseTableSource('| a |\n| --- |\n| 1 |')!
+    data.headers.push('列 2')
+    data.aligns.push('right')
+    data.rows[0].push('2')
+    data.rows.push(['3', '4'])
+    expect(serializeTable(data)).toBe('| a | 列 2 |\n| --- | ---: |\n| 1 | 2 |\n| 3 | 4 |')
+  })
+
+  it('TableWidget.eq 仅在 from/source 相同时复用 DOM', () => {
+    const d1 = parseTableSource(TABLE)!
+    const a = new TableWidget(0, TABLE.length, TABLE, d1)
+    const b = new TableWidget(0, TABLE.length, TABLE, parseTableSource(TABLE)!)
+    const c = new TableWidget(0, TABLE.length, TABLE + '\n| x |', parseTableSource(TABLE + '\n| x | 1 | 2 |') ?? d1)
+    expect(a.eq(b)).toBe(true)
+    expect(a.eq(c)).toBe(false)
   })
 })
 

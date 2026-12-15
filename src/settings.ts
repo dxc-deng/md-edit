@@ -75,6 +75,11 @@ export function isDark(): boolean {
 export function applyTheme(): void {
   // 主题类挂在 <html> 上：body 需要 :root 作用域里的令牌。
   document.documentElement.classList.toggle('theme-dark', isDark())
+  try {
+    document.dispatchEvent(new CustomEvent('md-theme-change'))
+  } catch {
+    // ignore
+  }
 }
 
 export function setDark(dark: boolean): void {
@@ -110,6 +115,9 @@ export const SHORTCUT_GROUPS: ShortcutGroup[] = [
       { keys: 'Ctrl+S', desc: '保存' },
       { keys: 'Ctrl+Shift+S', desc: '另存为' },
       { keys: 'Ctrl+Alt+N', desc: '新建文件' },
+      { keys: 'Ctrl+T', desc: '新建标签页' },
+      { keys: 'Ctrl+W', desc: '关闭当前标签页' },
+      { keys: 'Ctrl+Tab / Ctrl+Shift+Tab', desc: '切换标签页' },
     ],
   },
   {

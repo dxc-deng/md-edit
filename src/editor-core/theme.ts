@@ -148,6 +148,66 @@ export const mdTheme = EditorView.theme({
   '.md-table-widget a': {
     color: 'var(--md-link)',
   },
+  '.md-table-widget th[contenteditable="true"], .md-table-widget td[contenteditable="true"]': {
+    outline: '2px solid var(--md-accent)',
+    outlineOffset: '-2px',
+    backgroundColor: 'var(--md-bg)',
+    cursor: 'text',
+  },
+  '.md-table-tools': {
+    display: 'flex',
+    gap: '4px',
+    marginTop: '6px',
+    flexWrap: 'wrap',
+    opacity: '0.55',
+    transition: 'opacity 0.12s',
+  },
+  '.md-table-widget:hover .md-table-tools, .md-table-widget:focus-within .md-table-tools': {
+    opacity: '1',
+  },
+  '.md-table-tool': {
+    appearance: 'none',
+    border: '1px solid var(--md-border)',
+    background: 'var(--md-bg)',
+    color: 'var(--md-muted)',
+    fontSize: '11.5px',
+    lineHeight: '1.4',
+    padding: '2px 8px',
+    borderRadius: '5px',
+    cursor: 'pointer',
+    fontFamily: 'var(--md-font-text)',
+  },
+  '.md-table-tool:hover': {
+    color: 'var(--md-fg)',
+    borderColor: 'var(--md-muted)',
+  },
+  // Mermaid 图表
+  '.md-mermaid-widget': {
+    display: 'block',
+    padding: '14px 0',
+    textAlign: 'center',
+    overflowX: 'auto',
+    cursor: 'pointer',
+  },
+  '.md-mermaid-diagram svg': {
+    maxWidth: '100%',
+    height: 'auto',
+  },
+  '.md-mermaid-loading': {
+    color: 'var(--md-muted)',
+    fontSize: '0.9em',
+    padding: '12px',
+  },
+  '.md-mermaid-error': {
+    color: 'var(--tok-invalid)',
+    fontSize: '0.85em',
+    textAlign: 'left',
+    whiteSpace: 'pre-wrap',
+    padding: '10px 12px',
+    border: '1px dashed var(--md-border)',
+    borderRadius: '6px',
+    backgroundColor: 'var(--md-code-bg)',
+  },
 
   // Widgets
   '.md-bullet': {

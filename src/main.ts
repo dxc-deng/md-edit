@@ -56,8 +56,25 @@ const statWords = $('stat-words')
 const statChars = $('stat-chars')
 const statCursor = $('stat-cursor')
 const statSavedText = $('stat-saved-text')
+const tabbarEl = $('tabbar')
 
 const DRAFT_KEY = 'md-editor:draft'
+
+interface TabState {
+  id: string
+  handle: MdFileHandle | null
+  name: string
+  text: string
+  dirty: boolean
+  anchor: number
+  head: number
+  scrollTop: number
+}
+
+let tabs: TabState[] = []
+let activeTabId = ''
+let tabSeq = 0
+let loadingTab = false
 
 let fileHandle: MdFileHandle | null = null
 let fileName = '未命名.md'
@@ -103,6 +120,7 @@ try {
     doc: loadDraft() ?? WELCOME_DOC,
     placeholder: '开始输入 Markdown…',
     onChange: (text) => {
+      if (loadingTab) return
       markDirty()
       updateStats(text)
       scheduleDraft(text)
@@ -177,13 +195,17 @@ function refreshTitle(): void {
 
 function markDirty(): void {
   dirty = true
+  syncActiveTabMeta()
   refreshTitle()
+  renderTabs()
   statSavedText.textContent = '未保存'
 }
 
 function markSaved(): void {
   dirty = false
+  syncActiveTabMeta()
   refreshTitle()
+  renderTabs()
   const now = new Date().toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })
   statSavedText.textContent = `已保存 ${now}`
 }
@@ -259,12 +281,22 @@ let autosaveTimer: number | undefined
 function scheduleAutosave(text: string): void {
   if (!fileHandle) return
   if (!getSettings().autosave) return
+  const targetHandle = fileHandle
+  const targetTabId = activeTabId
   clearTimeout(autosaveTimer)
   autosaveTimer = window.setTimeout(async () => {
-    if (!fileHandle || !getSettings().autosave) return
+    if (!getSettings().autosave) return
     try {
-      await saveToHandle(fileHandle, text)
-      markSaved()
+      await saveToHandle(targetHandle, text)
+      if (targetTabId === activeTabId) {
+        markSaved()
+      } else {
+        const tab = tabs.find((t) => t.id === targetTabId)
+        if (tab) {
+          tab.dirty = false
+          renderTabs()
+        }
+      }
     } catch {
       // permission revoked etc. — keep the dirty dot
     }
@@ -280,14 +312,242 @@ function refreshAll(): void {
   renderOutline()
 }
 
+// ---------- 多文件标签页 ----------
+
+function syncActiveTabMeta(): void {
+  const tab = tabs.find((t) => t.id === activeTabId)
+  if (!tab) return
+  tab.handle = fileHandle
+  tab.name = fileName
+  tab.dirty = dirty
+}
+
+function snapshotActiveTab(): void {
+  const tab = tabs.find((t) => t.id === activeTabId)
+  if (!tab) return
+  tab.text = editor.getMarkdown()
+  tab.handle = fileHandle
+  tab.name = fileName
+  tab.dirty = dirty
+  const sel = editor.view.state.selection.main
+  tab.anchor = sel.anchor
+  tab.head = sel.head
+  tab.scrollTop = editor.view.scrollDOM.scrollTop
+}
+
+function applyActiveTab(tab: TabState): void {
+  activeTabId = tab.id
+  fileHandle = tab.handle
+  fileName = tab.name
+  dirty = tab.dirty
+  const prevLoading = loadingTab
+  loadingTab = true
+  editor.setMarkdown(tab.text)
+  const docLen = editor.view.state.doc.length
+  editor.view.dispatch({
+    selection: { anchor: Math.min(tab.anchor, docLen), head: Math.min(tab.head, docLen) },
+  })
+  loadingTab = prevLoading
+  refreshAll()
+  syncActiveTabMeta()
+  statSavedText.textContent = dirty ? '未保存' : fileHandle ? '已保存' : '未保存'
+  requestAnimationFrame(() => {
+    editor.view.scrollDOM.scrollTop = tab.scrollTop
+  })
+  renderTabs()
+}
+
+function renderTabs(): void {
+  tabbarEl.innerHTML = ''
+  for (const tab of tabs) {
+    const el = document.createElement('div')
+    el.className = `tab${tab.id === activeTabId ? ' active' : ''}`
+    el.dataset.tabId = tab.id
+    el.setAttribute('role', 'tab')
+    el.setAttribute('aria-selected', tab.id === activeTabId ? 'true' : 'false')
+    el.tabIndex = tab.id === activeTabId ? 0 : -1
+    el.title = tab.handle?.path ?? tab.name
+
+    const nameEl = document.createElement('span')
+    nameEl.className = 'tab-name'
+    nameEl.textContent = tab.name
+    el.appendChild(nameEl)
+
+    const dot = document.createElement('span')
+    dot.className = 'tab-dirty'
+    dot.hidden = !tab.dirty
+    dot.setAttribute('aria-label', '未保存')
+    el.appendChild(dot)
+
+    const close = document.createElement('button')
+    close.type = 'button'
+    close.className = 'tab-close'
+    close.dataset.closeTab = tab.id
+    close.setAttribute('aria-label', `关闭 ${tab.name}`)
+    close.title = '关闭标签页'
+    close.textContent = '×'
+    el.appendChild(close)
+    tabbarEl.appendChild(el)
+  }
+  const add = document.createElement('button')
+  add.type = 'button'
+  add.className = 'tab-add'
+  add.id = 'btn-new-tab'
+  add.setAttribute('aria-label', '新建标签页')
+  add.title = '新建标签页 (Ctrl+T)'
+  add.textContent = '+'
+  tabbarEl.appendChild(add)
+}
+
+function initTabs(): void {
+  const sel = editor.view.state.selection.main
+  const tab: TabState = {
+    id: `tab-${++tabSeq}`,
+    handle: null,
+    name: '未命名.md',
+    text: editor.getMarkdown(),
+    dirty: false,
+    anchor: sel.anchor,
+    head: sel.head,
+    scrollTop: 0,
+  }
+  tabs.push(tab)
+  activeTabId = tab.id
+  renderTabs()
+}
+
+function newTab(): void {
+  snapshotActiveTab()
+  const used = new Set(tabs.map((t) => t.name))
+  let name = '未命名.md'
+  let n = 2
+  while (used.has(name)) name = `未命名 ${n++}.md`
+  const tab: TabState = {
+    id: `tab-${++tabSeq}`,
+    handle: null,
+    name,
+    text: '',
+    dirty: false,
+    anchor: 0,
+    head: 0,
+    scrollTop: 0,
+  }
+  tabs.push(tab)
+  applyActiveTab(tab)
+  editor.focus()
+}
+
+function switchTab(id: string): void {
+  if (id === activeTabId) {
+    editor.focus()
+    return
+  }
+  const target = tabs.find((t) => t.id === id)
+  if (!target) return
+  snapshotActiveTab()
+  applyActiveTab(target)
+  editor.focus()
+}
+
+function closeTab(id: string): void {
+  const idx = tabs.findIndex((t) => t.id === id)
+  if (idx < 0) return
+  const tab = tabs[idx]
+  if (id === activeTabId) snapshotActiveTab()
+  if (tab.dirty && !window.confirm(`“${tab.name}”有未保存的修改，确定关闭吗？`)) return
+  tabs.splice(idx, 1)
+  if (!tabs.length) {
+    const fresh: TabState = {
+      id: `tab-${++tabSeq}`,
+      handle: null,
+      name: '未命名.md',
+      text: '',
+      dirty: false,
+      anchor: 0,
+      head: 0,
+      scrollTop: 0,
+    }
+    tabs.push(fresh)
+    applyActiveTab(fresh)
+    editor.focus()
+    return
+  }
+  if (id === activeTabId) {
+    const next = tabs[Math.min(idx, tabs.length - 1)]
+    applyActiveTab(next)
+    editor.focus()
+  } else {
+    renderTabs()
+  }
+}
+
+function cycleTab(dir: 1 | -1): void {
+  if (tabs.length < 2) return
+  const idx = tabs.findIndex((t) => t.id === activeTabId)
+  switchTab(tabs[(idx + dir + tabs.length) % tabs.length].id)
+}
+
+function hasDirtyTabs(): boolean {
+  return tabs.some((t) => t.dirty)
+}
+
 // ---------- file actions ----------
 
 function loadOpened(opened: { name: string; text: string; handle: MdFileHandle | null }): void {
-  fileHandle = opened.handle
-  fileName = opened.name
-  editor.setMarkdown(opened.text)
-  dirty = false
-  refreshAll()
+  // 同一文件已打开 → 切到对应标签页，避免重复打开
+  const existing = tabs.find((t) => {
+    if (opened.handle?.path && t.handle?.path) return t.handle.path === opened.handle.path
+    if (opened.handle && !opened.handle.path && t.handle && !t.handle.path) return t.name === opened.name
+    return false
+  })
+  if (existing) {
+    if (existing.id !== activeTabId) {
+      existing.text = opened.text
+      existing.handle = opened.handle
+      existing.name = opened.name
+      existing.dirty = false
+      switchTab(existing.id)
+    }
+    if (opened.handle) void pushRecent(opened.handle).then(renderRecentMenu)
+    return
+  }
+
+  const curDoc = editor.getMarkdown()
+  const currentEmpty = !dirty && !fileHandle && (curDoc.trim() === '' || curDoc === WELCOME_DOC)
+  if (currentEmpty) {
+    fileHandle = opened.handle
+    fileName = opened.name
+    dirty = false
+    loadingTab = true
+    editor.setMarkdown(opened.text)
+    loadingTab = false
+    const cur = tabs.find((t) => t.id === activeTabId)
+    if (cur) {
+      cur.handle = opened.handle
+      cur.name = opened.name
+      cur.text = opened.text
+      cur.dirty = false
+      cur.anchor = 0
+      cur.head = 0
+      cur.scrollTop = 0
+    }
+    refreshAll()
+    renderTabs()
+  } else {
+    snapshotActiveTab()
+    const tab: TabState = {
+      id: `tab-${++tabSeq}`,
+      handle: opened.handle,
+      name: opened.name,
+      text: opened.text,
+      dirty: false,
+      anchor: 0,
+      head: 0,
+      scrollTop: 0,
+    }
+    tabs.push(tab)
+    applyActiveTab(tab)
+  }
   if (opened.handle) void pushRecent(opened.handle).then(renderRecentMenu)
 }
 
@@ -322,12 +582,7 @@ async function saveAs(): Promise<void> {
 }
 
 function newFile(): void {
-  editor.setMarkdown('')
-  fileHandle = null
-  fileName = '未命名.md'
-  dirty = false
-  refreshAll()
-  editor.focus()
+  newTab()
 }
 
 function toggleSource(): void {
@@ -463,6 +718,11 @@ const palette = new CommandPalette(
     { id: 'file.open', title: '打开文件…', category: '文件', shortcut: 'Ctrl+O', keywords: 'open dakai', run: () => void openFile() },
     { id: 'file.save', title: '保存', category: '文件', shortcut: 'Ctrl+S', keywords: 'save baocun', run: () => void save() },
     { id: 'file.save-as', title: '另存为…', category: '文件', shortcut: 'Ctrl+Shift+S', keywords: 'save as lingcunwei', run: () => void saveAs() },
+    // 标签页
+    { id: 'tab.new', title: '新建标签页', category: '标签页', shortcut: 'Ctrl+T', keywords: 'new tab xinjian biaoqianye', run: newTab },
+    { id: 'tab.close', title: '关闭当前标签页', category: '标签页', shortcut: 'Ctrl+W', keywords: 'close tab guanbi biaoqianye', run: () => closeTab(activeTabId) },
+    { id: 'tab.next', title: '下一个标签页', category: '标签页', shortcut: 'Ctrl+Tab', keywords: 'next tab xiayige biaoqianye', run: () => cycleTab(1) },
+    { id: 'tab.prev', title: '上一个标签页', category: '标签页', shortcut: 'Ctrl+Shift+Tab', keywords: 'previous prev tab shangyige biaoqianye', run: () => cycleTab(-1) },
     // 导出
     { id: 'export.html', title: '导出 HTML…', category: '导出', keywords: 'export html daochu', run: () => void exportHtmlFile(fileName, editor.getMarkdown()) },
     { id: 'export.pdf', title: '导出 / 打印 PDF…', category: '导出', keywords: 'export pdf print daochu', run: () => void printPdf(fileName, editor.getMarkdown()) },
@@ -496,6 +756,14 @@ const palette = new CommandPalette(
   { onClose: () => editor.focus() },
 )
 ;(window as unknown as Record<string, unknown>).__mdPalette = palette
+;(window as unknown as Record<string, unknown>).__mdTabs = {
+  list: () => tabs,
+  activeId: () => activeTabId,
+  switchTab,
+  closeTab,
+  newTab,
+  cycleTab,
+}
 
 function openSettings(): void {
   openSettingsPanel({ onClose: () => editor.focus() })
@@ -516,6 +784,42 @@ $('btn-theme').addEventListener('click', toggleTheme)
 $('btn-command').addEventListener('click', () => palette.toggle())
 $('btn-settings').addEventListener('click', openSettings)
 
+tabbarEl.addEventListener('click', (e) => {
+  const target = e.target as HTMLElement
+  if (target.closest('.tab-add')) {
+    newTab()
+    return
+  }
+  const closeBtn = target.closest('.tab-close') as HTMLElement | null
+  if (closeBtn?.dataset.closeTab) {
+    closeTab(closeBtn.dataset.closeTab)
+    return
+  }
+  const tabEl = target.closest('.tab') as HTMLElement | null
+  if (tabEl?.dataset.tabId) switchTab(tabEl.dataset.tabId)
+})
+
+tabbarEl.addEventListener('auxclick', (e) => {
+  if (e.button !== 1) return
+  const tabEl = (e.target as HTMLElement).closest('.tab') as HTMLElement | null
+  if (tabEl?.dataset.tabId) {
+    e.preventDefault()
+    closeTab(tabEl.dataset.tabId)
+  }
+})
+
+tabbarEl.addEventListener('keydown', (e) => {
+  const tabEl = (e.target as HTMLElement).closest('.tab') as HTMLElement | null
+  if (!tabEl?.dataset.tabId) return
+  if (e.key === 'Enter' || e.key === ' ') {
+    e.preventDefault()
+    switchTab(tabEl.dataset.tabId)
+  } else if (e.key === 'Delete') {
+    e.preventDefault()
+    closeTab(tabEl.dataset.tabId)
+  }
+})
+
 window.addEventListener('keydown', (e) => {
   const mod = e.ctrlKey || e.metaKey
   if (!mod) return
@@ -533,6 +837,21 @@ window.addEventListener('keydown', (e) => {
   if ((e.key === '?' || (e.key === '/' && e.shiftKey)) && !e.altKey) {
     e.preventDefault()
     openShortcuts()
+    return
+  }
+  if (key === 't' && !e.shiftKey && !e.altKey) {
+    e.preventDefault()
+    newTab()
+    return
+  }
+  if (key === 'w' && !e.shiftKey && !e.altKey) {
+    e.preventDefault()
+    closeTab(activeTabId)
+    return
+  }
+  if (e.key === 'Tab') {
+    e.preventDefault()
+    cycleTab(e.shiftKey ? -1 : 1)
     return
   }
   if (key === 's' && e.shiftKey) {
@@ -576,7 +895,7 @@ window.addEventListener('drop', (e) => {
 })
 
 window.addEventListener('beforeunload', (e) => {
-  if (dirty && !fileHandle) {
+  if (hasDirtyTabs()) {
     e.preventDefault()
     e.returnValue = ''
   }
@@ -598,8 +917,8 @@ async function initDesktop(): Promise<void> {
     // 先挂监听再查初始参数，避免第二个实例的通知与启动参数竞争。
     await onOpenFile((path) => void openPathFromDesktop(path))
     await onWindowCloseRequested(() => {
-      if (!dirty) return true
-      return window.confirm('当前文档有未保存的修改，确定要关闭吗？')
+      if (!hasDirtyTabs()) return true
+      return window.confirm('有未保存的修改，确定要关闭吗？')
     })
     const initial = await initialFile()
     if (initial) await openPathFromDesktop(initial)
@@ -608,6 +927,7 @@ async function initDesktop(): Promise<void> {
   }
 }
 
+initTabs()
 refreshAll()
 editor.focus()
 if (isTauri()) void initDesktop()

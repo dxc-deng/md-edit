@@ -6,7 +6,9 @@
 - Typora 手感：光标所在处显示 `**语法**`，移开即渲染为富文本样式
 - 基于 CodeMirror 6 + lezer-markdown 增量语法树，中文输入法（IME）友好
 - KaTeX 公式（行内 `$…$` 与块级 `$$…$$`）、GFM 任务列表、代码高亮
-- **表格渲染**：光标移开时 GFM 表格渲染为 HTML 表格（表头、对齐、斑马纹；单元格支持加粗/斜体/行内代码/链接），点击表格回到源码编辑
+- **表格渲染与网格编辑**：光标移开时 GFM 表格渲染为 HTML 表格（表头、对齐、斑马纹；单元格支持加粗/斜体/行内代码/链接）；**点击单元格原地编辑**，Tab / Shift+Tab 切换单元格（末尾自动加行）、Enter / Shift+Enter 上下移动，表格下方工具条可增删行列或切回源码，失焦时自动序列化回 GFM 源码
+- **Mermaid 图表**：```` ```mermaid ```` 代码块在光标移开时渲染为 SVG 图表（Mermaid 懒加载、明暗主题自适应），点击图表回到源码，语法错误展示错误信息
+- **多文件标签页**：Ctrl+T 新建、Ctrl+W 关闭、Ctrl+Tab / Ctrl+Shift+Tab 切换，标签显示未保存圆点；每个标签保留内容、光标与滚动位置；重复打开同一文件自动切到已有标签
 - 大纲侧栏、明暗主题、源码模式（Ctrl+/）、查找替换（Ctrl+F）
 - **命令面板（Ctrl+K）**：搜索并执行文件 / 视图 / 导出 / 格式 / 段落 / 插入等 28 个命令，支持拼音与英文别名、方向键选择
 - **设置面板（Ctrl+,）**：主题、编辑器字号（14–20px）、内容区宽度（600–960px）、自动保存开关，设置持久化并即时生效
@@ -50,7 +52,9 @@ npm test               # 单元测试（vitest：装饰系统 / 命令菜单 / �
 | Ctrl+Shift+/ | 快捷键速查 |
 | Ctrl+S / Ctrl+Shift+S | 保存 / 另存为 |
 | Ctrl+O | 打开文件 |
-| Ctrl+Alt+N | 新建文件 |
+| Ctrl+Alt+N | 新建文件（新标签页） |
+| Ctrl+T / Ctrl+W | 新建标签页 / 关闭当前标签页 |
+| Ctrl+Tab / Ctrl+Shift+Tab | 下一个 / 上一个标签页 |
 | Ctrl+E | 导出菜单（HTML / PDF） |
 | Ctrl+/ | 源码模式切换 |
 
@@ -69,7 +73,7 @@ src/                   # 前端源码
 │   ├── recent.ts      #   最近文件（IndexedDB）
 │   ├── export.ts      #   导出 HTML / PDF（KaTeX 渲染公式）
 │   └── editor-core/   #   编辑器核心（CodeMirror 6 混合渲染，框架无关、可独立复用）
-│       ├── decorate/  #     装饰层：行内 / 块级 / 表格 Widget / 公式 / 显隐规则
+│       ├── decorate/  #     装饰层：行内 / 块级 / 表格网格 Widget / Mermaid / 公式 / 显隐规则
 │       ├── menu/      #     / 命令菜单与选区工具条
 │       ├── keymap.ts, outline.ts, theme.ts, language.ts, api.ts
 src-tauri/             # Tauri 2 桌面外壳（Rust 工程）
@@ -86,7 +90,7 @@ demo/                  # 全语法演示文档
 1. markdown 源文本存于 CodeMirror `EditorState`，永远不被改写
 2. `@lezer/markdown` 增量解析出语法树
 3. **行内装饰**（ViewPlugin，视口范围）：隐藏 `**`、`~~`、反引号、链接括号并给正文加样式；图片 / 行内公式以 Widget 呈现
-4. **块级替换装饰**（StateField，全文档）：CodeMirror 规定 block 级替换只能由 StateField 提供——水平分割线、Setext 下划线、块级公式、**GFM 表格**在此渲染
+4. **块级替换装饰**（StateField，全文档）：CodeMirror 规定 block 级替换只能由 StateField 提供——水平分割线、Setext 下划线、块级公式、**GFM 表格**（可交互网格）与 **Mermaid 图表**在此渲染
 5. **光标显隐规则**（`decorate/reveal.ts`）：选区与语法节点区间相交（含端点）即显示原文语法，否则隐藏——这是 Typora 手感的核心
 6. **替换区域守卫**：StateField 侧产出 `replacedRanges`，插件侧跳过其中所有行内/块级装饰，避免与块级 Widget 重叠
 7. **IME 保护**：输入法组合输入期间冻结装饰重建，避免打断中文输入
@@ -94,10 +98,11 @@ demo/                  # 全语法演示文档
 
 ## 已知边界（roadmap）
 
-- 表格：渲染态支持常见行内格式（粗体 / 斜体 / 行内代码 / 链接）；单元格内的公式与图片暂不渲染（显示原文）；点击表格回到源码编辑，交互式网格编辑在计划中
+- 表格：渲染态支持常见行内格式（粗体 / 斜体 / 行内代码 / 链接）；单元格内的公式与图片暂不渲染（显示原文）；网格编辑在焦点离开表格时整表写回（不是逐键写回），单元格内换行会被转为空格
+- Mermaid：图表导出 HTML/PDF 时暂以代码块形式呈现（尚未渲染为 SVG）；语法错误会在渲染位置直接显示错误信息
 - 大文档（~1MB）单次按键装饰重建约 20ms；后续可引入按视口分块的 StateField
-- 主 bundle 未做代码分割（language-data 打包了全部嵌套语言高亮）
-- 后续：Mermaid 图表、多文件标签页、交互式表格网格编辑、自动更新、代码签名
+- 主 bundle 未做代码分割（language-data 打包了全部嵌套语言高亮；Mermaid 已通过动态 import 独立成块）
+- 后续：自动更新、代码签名、导出离线内嵌 KaTeX 字体、链接 Ctrl+点击打开、大文档性能分块
 - 开发提示：编辑器核心位于 `src/editor-core/`（vite root 内），改动与前端一样即时热更新，无需重启 dev server
 
 ## License
