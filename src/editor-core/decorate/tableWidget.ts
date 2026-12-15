@@ -1,5 +1,7 @@
 import { EditorView, WidgetType } from '@codemirror/view'
 import MarkdownIt from 'markdown-it'
+import { renderToString } from 'katex'
+import { resolveImageSrc } from './widgets'
 
 export type TableAlign = 'left' | 'center' | 'right' | null
 
@@ -11,6 +13,14 @@ export interface TableData {
 }
 
 const md = new MarkdownIt({ html: false, linkify: true, breaks: false })
+// 默认校验会拒绝 data: 图片；这里允许常见的图片 data URI 与相对路径，
+// 仍屏蔽 javascript: 等危险协议。
+md.validateLink = (url: string): boolean => {
+  const u = url.trim()
+  if (/^(?:https?:|mailto:|tel:|blob:)/i.test(u)) return true
+  if (/^data:image\/[a-z0-9.+-]+[;,]/.test(u)) return true
+  return !/^[a-z][a-z0-9+.-]*:/i.test(u)
+}
 
 const DELIM_CELL = /^:?-+:?$/
 
@@ -138,12 +148,69 @@ export function serializeTable(data: TableData): string {
   return lines.join('\n')
 }
 
-function cellHtml(text: string): string {
-  try {
-    return md.renderInline(text)
-  } catch {
-    return text
+const INLINE_MATH = /(?<!\\)(\$\$([^$\n]+?)\$\$|\$(?!\$)([^$\n]+?)\$)/g
+
+function escapeHtml(s: string): string {
+  return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+}
+
+/** 把单元格 DOM 文本节点里的 $…$ / $$…$$ 替换为 KaTeX 渲染结果（跳过代码）。 */
+function renderCellMath(root: HTMLElement): void {
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
+    acceptNode(n) {
+      if (n.parentElement?.closest('code, pre, .katex')) return NodeFilter.FILTER_REJECT
+      return (n.textContent ?? '').includes('$') ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT
+    },
+  })
+  const targets: Text[] = []
+  for (let n = walker.nextNode(); n; n = walker.nextNode()) targets.push(n as Text)
+  for (const node of targets) {
+    const text = node.textContent ?? ''
+    INLINE_MATH.lastIndex = 0
+    let out = ''
+    let last = 0
+    let m: RegExpExecArray | null
+    let changed = false
+    while ((m = INLINE_MATH.exec(text))) {
+      const tex = (m[2] ?? m[3] ?? '').trim()
+      if (!tex) continue
+      out += escapeHtml(text.slice(last, m.index))
+      try {
+        out += renderToString(tex, { throwOnError: false, displayMode: false, output: 'html' })
+      } catch {
+        out += escapeHtml(m[0])
+      }
+      last = m.index + m[0].length
+      changed = true
+    }
+    if (!changed) continue
+    out += escapeHtml(text.slice(last))
+    const span = document.createElement('span')
+    span.innerHTML = out
+    node.replaceWith(...span.childNodes)
   }
+}
+
+function cellHtml(text: string): string {
+  let html: string
+  try {
+    html = md.renderInline(text)
+  } catch {
+    return escapeHtml(text)
+  }
+  if (typeof document === 'undefined') return html
+  const root = document.createElement('div')
+  root.innerHTML = html
+  // 图片源交给宿主解析（桌面端相对文档目录 → asset 协议 URL）
+  root.querySelectorAll('img').forEach((img) => {
+    const src = img.getAttribute('src') ?? ''
+    if (src) {
+      const resolved = resolveImageSrc(src)
+      if (resolved !== src) img.setAttribute('src', resolved)
+    }
+  })
+  renderCellMath(root)
+  return root.innerHTML
 }
 
 /**

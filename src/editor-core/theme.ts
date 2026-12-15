@@ -148,6 +148,15 @@ export const mdTheme = EditorView.theme({
   '.md-table-widget a': {
     color: 'var(--md-link)',
   },
+  '.md-table-widget img': {
+    maxWidth: '100%',
+    height: 'auto',
+    verticalAlign: 'middle',
+    borderRadius: '4px',
+  },
+  '.md-table-widget .katex': {
+    fontSize: '1em',
+  },
   '.md-table-widget th[contenteditable="true"], .md-table-widget td[contenteditable="true"]': {
     outline: '2px solid var(--md-accent)',
     outlineOffset: '-2px',

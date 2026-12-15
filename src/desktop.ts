@@ -8,6 +8,7 @@ import { convertFileSrc, invoke } from '@tauri-apps/api/core'
 import { listen, type UnlistenFn } from '@tauri-apps/api/event'
 import { getCurrentWindow } from '@tauri-apps/api/window'
 import { open as openDialog, save as saveDialog } from '@tauri-apps/plugin-dialog'
+import { openUrl } from '@tauri-apps/plugin-opener'
 
 export function isTauri(): boolean {
   return typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window
@@ -89,6 +90,11 @@ export function setWindowTitle(title: string): Promise<void> {
 /** 把本地绝对路径转成 WebView 可加载的 asset 协议 URL（需启用 assetProtocol）。 */
 export function assetUrl(absPath: string): string {
   return convertFileSrc(absPath)
+}
+
+/** 用系统默认浏览器打开外部链接（http/https/mailto/tel）。 */
+export function openUrlExternal(url: string): Promise<void> {
+  return openUrl(url)
 }
 
 /**

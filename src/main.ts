@@ -17,6 +17,7 @@ import {
   setWindowTitle,
   onWindowCloseRequested,
   assetUrl,
+  openUrlExternal,
 } from './desktop'
 import { buildExportHtml, exportHtmlFile, printPdf } from './export'
 import { CommandPalette, type Command } from './commandPalette'
@@ -38,6 +39,7 @@ import {
   toggleTheme,
 } from './settings'
 import { pushRecent, getRecents, removeRecent, type RecentEntry } from './recent'
+import { checkForUpdates } from './update'
 import { WELCOME_DOC } from './welcome'
 import './styles/app.css'
 
@@ -114,11 +116,22 @@ function countWords(text: string): number {
   return cjk + latin
 }
 
+function openExternalLink(url: string): void {
+  const href = url.trim()
+  if (!/^(https?:|mailto:|tel:)/i.test(href)) return
+  if (isTauri()) {
+    void openUrlExternal(href).catch((e) => console.error('[md-edit] open url failed:', e))
+  } else {
+    window.open(href, '_blank', 'noopener,noreferrer')
+  }
+}
+
 let editor: MdEditor
 try {
   editor = new MdEditor(editorHost, {
     doc: loadDraft() ?? WELCOME_DOC,
     placeholder: '开始输入 Markdown…',
+    onOpenLink: openExternalLink,
     onChange: (text) => {
       if (loadingTab) return
       markDirty()
@@ -711,6 +724,23 @@ function insertLink(): void {
   editor.focus()
 }
 
+async function checkUpdates(): Promise<void> {
+  try {
+    const info = await checkForUpdates(__APP_VERSION__)
+    if (info.hasUpdate) {
+      const ok = window.confirm(`发现新版本 v${info.latest}（当前 v${__APP_VERSION__}）。\n\n是否打开下载页面？`)
+      if (ok) openExternalLink(info.url)
+    } else {
+      window.alert(`当前已是最新版本（v${__APP_VERSION__}）。`)
+    }
+  } catch (e) {
+    console.error('[md-edit] update check failed:', e)
+    window.alert(
+      `检查更新失败：${String((e as Error)?.message ?? e)}\n\n请检查网络连接，或访问 https://github.com/dxc-deng/md-edit/releases/latest`,
+    )
+  }
+}
+
 const palette = new CommandPalette(
   (): Command[] => [
     // 文件
@@ -752,6 +782,9 @@ const palette = new CommandPalette(
     { id: 'insert.code', title: '插入代码块', category: '插入', keywords: 'code block fence daimakuai', run: () => insertCodeBlock(editor.view) },
     { id: 'insert.math', title: '插入公式块', category: '插入', keywords: 'math formula latex gongshi', run: () => insertMathBlock(editor.view) },
     { id: 'insert.hr', title: '插入分割线', category: '插入', keywords: 'hr divider rule fengexian', run: () => insertRule(editor.view) },
+    // 帮助
+    { id: 'help.update', title: '检查更新…', category: '帮助', keywords: 'update upgrade gengxin jiancha', run: () => void checkUpdates() },
+    { id: 'help.about', title: '关于 md-edit', category: '帮助', keywords: 'about version guanyu banben', run: () => window.alert(`md-edit v${__APP_VERSION__}\nTypora 风格的所见即所得 Markdown 编辑器\nhttps://github.com/dxc-deng/md-edit`) },
   ],
   { onClose: () => editor.focus() },
 )

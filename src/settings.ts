@@ -132,6 +132,7 @@ export const SHORTCUT_GROUPS: ShortcutGroup[] = [
       { keys: 'Tab / Shift+Tab', desc: '列表项缩进 / 反缩进' },
       { keys: 'Enter', desc: '列表、引用自动续行' },
       { keys: '/', desc: '行首或中文 / 标点后呼出插入菜单' },
+      { keys: 'Ctrl+点击', desc: '打开链接（系统默认浏览器）' },
     ],
   },
   {

@@ -6,6 +6,14 @@ import { isTauri, pickSavePath, writeTextFile, writeTempHtml, openInDefaultApp }
 
 const md = new MarkdownIt({ html: false, linkify: true, breaks: false })
 md.use(taskLists)
+// 默认校验会拒绝 data: 图片（粘贴图片回退内嵌时的常见形态）；允许常见图片 data URI，
+// 仍屏蔽 javascript: 等危险协议。
+md.validateLink = (url: string): boolean => {
+  const u = url.trim()
+  if (/^(?:https?:|mailto:|tel:|blob:)/i.test(u)) return true
+  if (/^data:image\/[a-z0-9.+-]+[;,]/.test(u)) return true
+  return !/^[a-z][a-z0-9+.-]*:/i.test(u)
+}
 
 const EXPORT_CSS = `
   body { max-width: 820px; margin: 48px auto; padding: 0 24px; font-family: -apple-system, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif; line-height: 1.8; color: #1f2328; }
@@ -22,6 +30,9 @@ const EXPORT_CSS = `
   img { max-width: 100%; }
   hr { border: none; border-top: 2px solid #e1e4e8; margin: 2em 0; }
   .md-math-block { text-align: center; margin: 1.4em 0; overflow-x: auto; }
+  .mermaid-diagram { text-align: center; margin: 1.4em 0; overflow-x: auto; }
+  .mermaid-diagram svg { max-width: 100%; height: auto; }
+  .mermaid-error { background: #fff5f5; color: #b42318; border: 1px solid #f3c1c1; border-radius: 6px; padding: 10px 12px; text-align: left; white-space: pre-wrap; font-size: .85em; }
   .task-list-item { list-style: none; margin-left: -1.2em; }
   input[type="checkbox"] { margin-right: .4em; }
   @media print {
@@ -29,8 +40,6 @@ const EXPORT_CSS = `
     @page { margin: 18mm 16mm; }
   }
 `
-
-const KATEX_CDN = 'https://cdn.jsdelivr.net/npm/katex@0.16.22/dist/katex.min.css'
 
 function escapeHtml(s: string): string {
   return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
@@ -51,7 +60,7 @@ function katexHtml(tex: string, displayMode: boolean): string {
 function renderMathNodes(root: HTMLElement): void {
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
     acceptNode(n) {
-      if (n.parentElement?.closest('pre, code, .katex, style, script')) return NodeFilter.FILTER_REJECT
+      if (n.parentElement?.closest('pre, code, .katex, .mermaid-diagram, style, script')) return NodeFilter.FILTER_REJECT
       return (n.textContent || '').includes('$') ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT
     },
   })
@@ -84,22 +93,64 @@ function renderMathNodes(root: HTMLElement): void {
   }
 }
 
-function renderToHtmlBody(src: string): string {
+/** 把 ```mermaid 代码块渲染为内联 SVG（导出文档离线可看）。 */
+async function renderMermaidBlocks(root: HTMLElement): Promise<void> {
+  const blocks = Array.from(root.querySelectorAll('pre > code.language-mermaid'))
+  if (!blocks.length) return
+  try {
+    const mermaid = (await import('mermaid')).default as {
+      initialize: (config: Record<string, unknown>) => void
+      render: (id: string, source: string) => Promise<{ svg: string }>
+    }
+    mermaid.initialize({ startOnLoad: false, securityLevel: 'strict', theme: 'default' })
+    let seq = 0
+    for (const code of blocks) {
+      const pre = code.parentElement
+      if (!pre) continue
+      const source = code.textContent ?? ''
+      const holder = document.createElement('div')
+      holder.className = 'mermaid-diagram'
+      try {
+        const { svg } = await mermaid.render(`md-export-mermaid-${++seq}`, source)
+        holder.innerHTML = svg
+      } catch (e) {
+        const err = document.createElement('pre')
+        err.className = 'mermaid-error'
+        err.textContent = `Mermaid 渲染失败：${String((e as Error)?.message ?? e)}`
+        holder.appendChild(err)
+      }
+      pre.replaceWith(holder)
+    }
+  } catch {
+    // Mermaid 加载失败时保留原始代码块
+  }
+}
+
+async function renderToHtmlBody(src: string): Promise<string> {
   const html = md.render(src)
   const root = document.createElement('div')
   root.innerHTML = html
+  await renderMermaidBlocks(root)
   renderMathNodes(root)
   return root.innerHTML
 }
 
-function fullHtml(title: string, bodyHtml: string): string {
+let katexCssPromise: Promise<string> | null = null
+function katexExportCss(): Promise<string> {
+  if (!katexCssPromise) {
+    katexCssPromise = import('./katex-export-css').then((m) => m.KATEX_EXPORT_CSS)
+  }
+  return katexCssPromise
+}
+
+function fullHtml(title: string, bodyHtml: string, katexCss: string): string {
   return `<!doctype html>
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>${escapeHtml(title)}</title>
-<link rel="stylesheet" href="${KATEX_CDN}" />
+<style>${katexCss}</style>
 <style>${EXPORT_CSS}</style>
 </head>
 <body>
@@ -109,9 +160,10 @@ ${bodyHtml}
 }
 
 /** 构建完整导出 HTML 字符串（测试与菜单共用）。 */
-export function buildExportHtml(name: string, src: string): string {
+export async function buildExportHtml(name: string, src: string): Promise<string> {
   const base = name.replace(/\.(md|markdown|mdx|txt)$/i, '') || 'document'
-  return fullHtml(base, renderToHtmlBody(src))
+  const [body, katexCss] = await Promise.all([renderToHtmlBody(src), katexExportCss()])
+  return fullHtml(base, body, katexCss)
 }
 
 function exportFileName(name: string): string {
@@ -119,25 +171,23 @@ function exportFileName(name: string): string {
 }
 
 export async function exportHtmlFile(name: string, src: string): Promise<void> {
-  const html = buildExportHtml(name, src)
   if (isTauri()) {
     try {
       const picked = await pickSavePath(exportFileName(name), [{ name: 'HTML', extensions: ['html'] }])
       if (!picked) return
       const path = /\.[^\\/]+$/.test(picked) ? picked : `${picked}.html`
-      await writeTextFile(path, html)
+      await writeTextFile(path, await buildExportHtml(name, src))
     } catch (e) {
       console.error('[md-edit] export html failed:', e)
       window.alert(`导出 HTML 失败：${String((e as Error)?.message ?? e)}`)
     }
     return
   }
-  downloadFile(exportFileName(name), 'text/html;charset=utf-8', html)
+  downloadFile(exportFileName(name), 'text/html;charset=utf-8', await buildExportHtml(name, src))
 }
 
 export async function printPdf(name: string, src: string): Promise<void> {
-  const base = name.replace(/\.(md|markdown|mdx|txt)$/i, '') || 'document'
-  const html = fullHtml(base, renderToHtmlBody(src))
+  const html = await buildExportHtml(name, src)
 
   // 桌面端：写入临时 HTML 并交给默认浏览器，在浏览器打印对话框里「另存为 PDF」。
   if (isTauri()) {

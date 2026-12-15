@@ -10,6 +10,7 @@ import { selectionToolbar } from './menu/selectionToolbar'
 import { markdownSupport } from './language'
 import { mdSyntaxHighlighting, mdTheme } from './theme'
 import { mdKeymap } from './keymap'
+import { linkAtPos } from './links'
 
 export interface MdEditorOptions {
   /** Initial markdown source. */
@@ -20,6 +21,8 @@ export interface MdEditorOptions {
   onCursor?: (pos: number) => void
   /** Shown when the document is empty. */
   placeholder?: string
+  /** Called when the user Ctrl/Cmd+clicks a link in the document. */
+  onOpenLink?: (url: string) => void
 }
 
 /**
@@ -60,6 +63,19 @@ export class MdEditor {
           keymap.of([...mdKeymap, ...defaultKeymap, ...historyKeymap, ...searchKeymap]),
           search({ top: true }),
           EditorState.allowMultipleSelections.of(true),
+          EditorView.domEventHandlers({
+            mousedown(event, view) {
+              if (!options.onOpenLink) return false
+              if (event.button !== 0 || !(event.ctrlKey || event.metaKey)) return false
+              const pos = view.posAtCoords({ x: event.clientX, y: event.clientY })
+              if (pos == null) return false
+              const url = linkAtPos(view.state, pos)
+              if (!url) return false
+              event.preventDefault()
+              options.onOpenLink(url)
+              return true
+            },
+          }),
           updateListener,
         ],
       }),
